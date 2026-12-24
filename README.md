@@ -145,7 +145,7 @@ Colours are `0xAARRGGBB` in `int64` (int32 overflows on the high byte).
 ## Tests
 
 ```bash
-wang test          # 120 tests: scales, LTTB, geometry, zoom, tooltip, labels,
+wang test          # 128 tests: scales, LTTB, geometry, zoom, tooltip, labels,
                    # animation, SVG export, panes, dual axis, LOD, themes, resources
 wang check src/Lib.wang
 ```
@@ -229,6 +229,39 @@ cursor near the right edge and stays inside the viewport. The legend now wraps t
 up to 4 rows and the plot shrinks accordingly, so a 12-series chart no longer
 runs its legend off the edge.
 
+## Engine binding (Batch.wang)
+
+`src/Batch.wang` turns the shape stream into what a GPU actually eats — one
+interleaved triangle list plus merged draw calls — so charts stop being 80,000
+draw calls:
+
+```wang
+import "BlackEngine-Charts/src/Batch.wang" as batch;
+
+let mesh = batch.Pack(chart);          // once per data change, not per frame
+// mesh.Verts: x, y, r, g, b, a  (float64, 6 per vertex, 0..1 colour)
+// mesh.Calls: { First, Count, Color }  — consecutive same-colour triangles
+// mesh.Labels: text runs for the engine's font atlas, never in the vertex buffer
+```
+
+Measured on the AOT build (`wang run tools/Engine.wang`):
+
+| chart | shapes | verts | triangles | draw calls | labels |
+| --- | --- | --- | --- | --- | --- |
+| 40k candles, LOD on, 1280x720 | 2,422 | 14,466 | 4,822 | 130 | 11 |
+| 40k candles, LOD off | 80,018 | 480,042 | 160,014 | **3** | 11 |
+| 40k candles + 40k volume, 2 panes | 42,434 | 254,508 | 84,836 | 133 | 16 |
+| pie, 12 labelled sectors | 36 | 648 | 216 | 24 | 12 |
+| 200-pt dual line + tooltip | 32 | 2,454 | 818 | 8 | 19 |
+
+Packing 40k candles costs 0.68 ms per call (100 runs: 68 ms), so a live K-line
+panel can repack on every frame of a drag-zoom and still stay inside 1 ms.
+
+Feeding BlackEngine's `render/DrawBatches.Plan` is a straight copy: reserve
+`count = mesh.Verts.Len()` vertices, write them as 6 x f32, then add one draw per
+`Call` with `primitive = 4` (triangles). Text goes through the engine's BMFont /
+atlas path using the `Label` list, which keeps the library font-free.
+
 ## SVG export
 
 `src/Svg.wang` → `ToSvg(chart) -> string` turns the shape stream into a
@@ -243,7 +276,11 @@ wang run tools/Samples.wang     # writes samples/*.svg + samples/index.html
 
 ## Status
 
-0.7.0 (this commit): title/subtitle, axis names, a rendered tooltip box with
+0.8.0 (this commit): engine mesh binding — `Batch.Pack()` emits an interleaved
+triangle list with colour-run draw calls (80k shapes → 3 calls), and text runs as
+a separate label list for the engine font.
+
+0.7.0: title/subtitle, axis names, a rendered tooltip box with
 crosshair, and a wrapping legend — the last pieces of the XCharts Pro surface the
 finance-teaching app needs.
 

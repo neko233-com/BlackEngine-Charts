@@ -1,0 +1,249 @@
+// Engine binding for BlackEngine-Charts.
+//
+// The library's output is a renderer-agnostic `Shape` stream (rect / polyline
+// / polygon / text). This module turns that stream into the two things a
+// real-time renderer actually consumes:
+//
+//   Mesh   — a flat, interleaved triangle list (x, y, r, g, b, a) plus a draw
+//            call list that merges neighbouring triangles sharing a colour, so
+//            a 42k-shape K-line chart becomes a handful of calls instead of
+//            42k draw calls.
+//   Labels — text runs kept out of the vertex buffer; the engine's own font
+//            atlas / BMFont renderer draws them (a chart must not carry its
+//            own font).
+//
+// Namespace mapping: Charts.Runtime.Export -> Lib's Svg.wang and this file.
+//
+// Vertex layout: 6 * float64 = x, y, r, g, b, a (all 0..1 for colour). Wang
+// has no float32 list, so this stays float64; `PushF32` sites in an engine
+// adapter can narrow on copy.
+//
+// Triangle winding is counter-clockwise in a Y-down canvas (i.e. engine clip
+// space after the usual Y flip needs no special handling because 2D chart
+// pipelines do not cull).
+
+import "Lib.wang" as ch;
+
+pub let VERTEX_STRIDE: int32 = 6;
+
+pub class Call {
+    First: int32;
+    Count: int32;
+    Color: int64;
+}
+
+pub class Label {
+    Text: string;
+    X: float64;
+    Y: float64;
+    Size: float64;
+    Align: int32;
+    Color: int64;
+}
+
+pub class Mesh {
+    Verts: List<float64>;
+    Calls: List<Call>;
+    Labels: List<Label>;
+    W: float64;
+    H: float64;
+
+    fn Chan(color: int64, shift: int64) -> float64 {
+        let v: int64 = (color / shift) % 256;
+        var f: float64 = (v as float64) / 255.0;
+        if (f < 0.0) { f = 0.0; }
+        if (f > 1.0) { f = 1.0; }
+        return f;
+    }
+
+    fn PushVertex(x: float64, y: float64, color: int64) {
+        self.Verts.Push(x);
+        self.Verts.Push(y);
+        self.Verts.Push(self.Chan(color, 65536));
+        self.Verts.Push(self.Chan(color, 256));
+        self.Verts.Push(self.Chan(color, 1));
+        self.Verts.Push(self.Chan(color, 16777216));
+    }
+
+    fn VertexNo() -> int32 {
+        return self.Verts.Len() / VERTEX_STRIDE;
+    }
+
+    fn OpenRun(color: int64) {
+        let n: int32 = self.Calls.Len();
+        if (n > 0) {
+            let last: Call = self.Calls.Get(n - 1);
+            if (last.Color == color && last.First + last.Count == self.VertexNo()) { return; }
+        }
+        self.Calls.Push(new Call { First: self.VertexNo(), Count: 0, Color: color });
+    }
+
+    fn CloseRun(color: int64, before: int32) {
+        let n: int32 = self.Calls.Len();
+        if (n == 0) { return; }
+        let last: Call = self.Calls.Get(n - 1);
+        let now: int32 = self.VertexNo();
+        if (last.Color == color && last.First + last.Count == before) {
+            self.Calls.Set(n - 1, new Call {
+                First: last.First, Count: last.Count + (now - before), Color: color
+            });
+        } else {
+            self.Calls.Push(new Call { First: before, Count: now - before, Color: color });
+        }
+    }
+
+    fn Tri(color: int64, ax: float64, ay: float64, bx: float64, by: float64, cx: float64, cy: float64) {
+        let before: int32 = self.VertexNo();
+        self.OpenRun(color);
+        self.PushVertex(ax, ay, color);
+        self.PushVertex(bx, by, color);
+        self.PushVertex(cx, cy, color);
+        self.CloseRun(color, before);
+    }
+
+    fn Quad(color: int64, ax: float64, ay: float64, bx: float64, by: float64,
+    cx: float64, cy: float64, dx: float64, dy: float64) {
+        let before: int32 = self.VertexNo();
+        self.OpenRun(color);
+        self.PushVertex(ax, ay, color);
+        self.PushVertex(bx, by, color);
+        self.PushVertex(cx, cy, color);
+        self.PushVertex(dx, dy, color);
+        self.PushVertex(ax, ay, color);
+        self.PushVertex(cx, cy, color);
+        self.CloseRun(color, before);
+    }
+
+    fn PackRect(s: ch.Shape) {
+        if (s.W <= 0.0 || s.H <= 0.0) { return; }
+        self.Quad(s.Color, s.X, s.Y, s.X, s.Y + s.H, s.X + s.W, s.Y + s.H, s.X + s.W, s.Y);
+    }
+
+    // Thick polyline as one quad per segment. No miters: chart strokes are thin
+    // and joined at near-straight angles, and the extra triangles would cost
+    // more than the visual gain on a 40k-segment candle chart.
+    fn PackPolyline(s: ch.Shape) {
+        let hw: float64 = s.Width * 0.5;
+        if (hw <= 0.0) { return; }
+        var i: int32 = 0;
+        while (i + 3 < s.Pts.Len()) {
+            let x0: float64 = s.Pts.Get(i);
+            let y0: float64 = s.Pts.Get(i + 1);
+            let x1: float64 = s.Pts.Get(i + 2);
+            let y1: float64 = s.Pts.Get(i + 3);
+            var dx: float64 = x1 - x0;
+            var dy: float64 = y1 - y0;
+            let len: float64 = Math.Sqrt(dx * dx + dy * dy);
+            if (len > 0.0001) {
+                dx = dx / len;
+                dy = dy / len;
+                let nx: float64 = -dy * hw;
+                let ny: float64 = dx * hw;
+                self.Quad(s.Color,
+                x0 + nx, y0 + ny, x1 + nx, y1 + ny,
+                x1 - nx, y1 - ny, x0 - nx, y0 - ny);
+            }
+            i = i + 2;
+        }
+    }
+
+    // Fan from the centroid: correct for pie wedges and star-shaped radar areas,
+    // the two polygons the library emits.
+    fn PackPolygon(s: ch.Shape) {
+        let count: int32 = s.Pts.Len() / 2;
+        if (count < 3) { return; }
+        var cx: float64 = 0.0;
+        var cy: float64 = 0.0;
+        var i: int32 = 0;
+        while (i < count) {
+            cx = cx + s.Pts.Get(i * 2);
+            cy = cy + s.Pts.Get(i * 2 + 1);
+            i += 1;
+        }
+        cx = cx / (count as float64);
+        cy = cy / (count as float64);
+        i = 0;
+        while (i < count) {
+            let j: int32 = (i + 1) % count;
+            self.Tri(s.Color,
+            cx, cy,
+            s.Pts.Get(i * 2), s.Pts.Get(i * 2 + 1),
+            s.Pts.Get(j * 2), s.Pts.Get(j * 2 + 1));
+            i += 1;
+        }
+    }
+
+    pub fn PackShape(s: ch.Shape) {
+        if (s.Kind == ch.SHAPE_RECT) {
+            self.PackRect(s);
+        } else if (s.Kind == ch.SHAPE_POLYLINE) {
+            self.PackPolyline(s);
+        } else if (s.Kind == ch.SHAPE_POLYGON) {
+            self.PackPolygon(s);
+        } else if (s.Kind == ch.SHAPE_TEXT) {
+            if (s.Text.Len() > 0) {
+                self.Labels.Push(new Label {
+                    Text: s.Text, X: s.X, Y: s.Y, Size: s.FontSize,
+                    Align: s.Align, Color: s.Color
+                });
+            }
+        }
+    }
+}
+
+pub fn Pack(c: ch.Chart) -> Mesh {
+    let m: Mesh = new Mesh {
+        Verts: List.New(), Calls: List.New(), Labels: List.New(),
+        W: c.Vp.W, H: c.Vp.H,
+    };
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        m.PackShape(ch.ShapeAt(c, i));
+        i += 1;
+    }
+    return m;
+}
+
+pub fn VertexCount(m: Mesh) -> int32 {
+    return m.Verts.Len() / VERTEX_STRIDE;
+}
+
+pub fn TriangleCount(m: Mesh) -> int32 {
+    return (m.Verts.Len() / VERTEX_STRIDE) / 3;
+}
+
+pub fn CallCount(m: Mesh) -> int32 {
+    return m.Calls.Len();
+}
+
+pub fn CallAt(m: Mesh, i: int32) -> Call {
+    if (i < 0 || i >= m.Calls.Len()) { return new Call { First: 0, Count: 0, Color: 0 }; }
+    let src: Call = m.Calls.Get(i);
+    return new Call { First: src.First, Count: src.Count, Color: src.Color };
+}
+
+pub fn LabelCount(m: Mesh) -> int32 {
+    return m.Labels.Len();
+}
+
+pub fn LabelAt(m: Mesh, i: int32) -> Label {
+    if (i < 0 || i >= m.Labels.Len()) {
+        return new Label { Text: "", X: 0.0, Y: 0.0, Size: 0.0, Align: 0, Color: 0 };
+    }
+    let src: Label = m.Labels.Get(i);
+    return new Label {
+        Text: src.Text, X: src.X, Y: src.Y, Size: src.Size, Align: src.Align, Color: src.Color
+    };
+}
+
+pub fn VertexAt(m: Mesh, i: int32) -> List<float64> {
+    let out: List<float64> = List.New();
+    if (i < 0 || (i + 1) * VERTEX_STRIDE > m.Verts.Len()) { return out; }
+    var k: int32 = 0;
+    while (k < VERTEX_STRIDE) {
+        out.Push(m.Verts.Get(i * VERTEX_STRIDE + k));
+        k += 1;
+    }
+    return out;
+}

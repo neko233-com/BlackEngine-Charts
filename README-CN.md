@@ -130,7 +130,7 @@ if (tip.Ok) { /* tip.Index / tip.X / tip.Y / tip.Value / tip.Label */ }
 ## 测试
 
 ```bash
-wang test          # 120 个用例：刻度、LTTB、几何、缩放、tooltip、标签、
+wang test          # 128 个用例：刻度、LTTB、几何、缩放、tooltip、标签、
                    # 动画、SVG 导出、多子图、双轴、LOD、主题、资源
 wang check src/Lib.wang
 ```
@@ -203,6 +203,36 @@ tooltip 是画进 Shape 流的框，不依赖引擎 UI：`Hover()` 记录指针�
 靠近右边缘时自动翻到光标左侧，且不会超出画布。图例现在最多换行 4 行，并相应压缩
 绘图区，12 条系列也不会把图例挤出屏幕。
 
+## 接引擎（Batch.wang）
+
+`src/Batch.wang` 把 Shape 流压成 GPU 真正吃的东西 —— 一份交错的三角形顶点表 +
+合并后的 draw call，避免 8 万次绘制调用：
+
+```wang
+import "BlackEngine-Charts/src/Batch.wang" as batch;
+
+let mesh = batch.Pack(chart);          // 数据变了才重打包，不是每帧
+// mesh.Verts: x, y, r, g, b, a（float64，每顶点 6 个，颜色 0..1）
+// mesh.Calls: { First, Count, Color } —— 连续同色三角形合并成一次调用
+// mesh.Labels: 交给引擎字体图集的文本，永不进顶点缓冲
+```
+
+AOT 实测（`wang run tools/Engine.wang`）：
+
+| 图 | shapes | 顶点 | 三角形 | draw call | 文本 |
+| --- | --- | --- | --- | --- | --- |
+| 4 万 K 线，LOD 开，1280×720 | 2,422 | 14,466 | 4,822 | 130 | 11 |
+| 4 万 K 线，LOD 关 | 80,018 | 480,042 | 160,014 | **3** | 11 |
+| 4 万 K + 4 万量柱，双子图 | 42,434 | 254,508 | 84,836 | 133 | 16 |
+| 环形饼图，12 扇区带标签 | 36 | 648 | 216 | 24 | 12 |
+| 200 点双折线 + tooltip | 32 | 2,454 | 818 | 8 | 19 |
+
+4 万 K 线打包一次 0.68 ms（100 次 68 ms），所以拖拽缩放时每帧重打包也在 1 ms 内。
+
+喂给 BlackEngine 的 `render/DrawBatches.Plan` 就是一次拷贝：按
+`count = mesh.Verts.Len()` 预留顶点，按 6×f32 写入，然后每个 `Call` 加一条
+`primitive = 4`（三角形）的绘制。文本走引擎的 BMFont/图集，库本身不含字体。
+
 ## SVG 导出
 
 `src/Svg.wang` 的 `ToSvg(chart) -> string` 把 Shape 流写成独立 `.svg`（rect /
@@ -215,7 +245,10 @@ wang run tools/Samples.wang     # 产出 samples/*.svg 与 samples/index.html
 
 ## 现状
 
-0.7.0（本次提交）：标题/副标题、轴名、带十字线的 tooltip 框、可换行图例 ——
+0.8.0（本次提交）：接引擎 —— `Batch.Pack()` 输出交错三角形顶点表 + 同色合并的
+draw call（8 万 shapes 压到 3 次调用），文本单独作为 label 列表交给引擎字体。
+
+0.7.0：标题/副标题、轴名、带十字线的 tooltip 框、可换行图例 ——
 金融教学 app 需要的 XCharts Pro 能力到此补齐。
 
 0.6.0：Catmull-Rom 平滑线、面积填充、堆叠柱、带扫动动画的仪表盘 ——

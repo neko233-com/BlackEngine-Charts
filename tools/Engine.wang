@@ -1,0 +1,96 @@
+// Engine-facing stats: how much work a real GPU sees for a chart.
+// Run: wang run tools/Engine.wang
+import "../src/Lib.wang" as ch;
+import "../src/Batch.wang" as batch;
+
+fn main() {
+    KLine(40000, true);
+    KLine(40000, false);
+    KLineMulti();
+    Pie();
+    Text();
+}
+
+fn KLine(n: int32, lod: bool) {
+    let c = ch.NewChart(1280.0, 720.0);
+    if (!lod) { ch.SetLod(c, false); }
+    let si: int32 = ch.CandleSeries(c, "price", 0);
+    var i: int32 = 0;
+    while (i < n) {
+        let base: float64 = 100.0 + Math.Sin(i as float64 * 0.01) * 5.0;
+        ch.PushCandle(c, si, base, base + 1.0, base - 1.0, base + 0.3);
+        i += 1;
+    }
+    ch.Layout(c);
+    Report("candles " + ToString(n) + " LOD " + BoolText(lod), c);
+}
+
+fn KLineMulti() {
+    let c = ch.NewChart(1280.0, 720.0);
+    let k: int32 = ch.CandleSeries(c, "price", 0);
+    let vol: int32 = ch.BarSeries(c, "volume", 0xFF4C9AFF);
+    let pane: int32 = ch.AddPane(c, 0.32);
+    ch.SetSeriePane(c, vol, pane);
+    var i: int32 = 0;
+    while (i < 40000) {
+        let base: float64 = 100.0 + Math.Sin(i as float64 * 0.01) * 5.0;
+        ch.PushCandle(c, k, base, base + 1.0, base - 1.0, base + 0.3);
+        i += 1;
+    }
+    var j: int32 = 0;
+    while (j < 40000) {
+        ch.Push(c, vol, j as float64, 1000.0 + Math.Abs(Math.Sin(j as float64 * 0.3)) * 3000.0);
+        j += 1;
+    }
+    ch.Layout(c);
+    Report("candles+volume 40k x2", c);
+}
+
+fn Pie() {
+    let c = ch.NewChart(520.0, 520.0);
+    ch.SetLegend(c, true);
+    ch.SetPie(c, 0.5, -1.5707963267948966);
+    let si: int32 = ch.PieSeries(c, "s", 0);
+    var i: int32 = 0;
+    while (i < 12) {
+        ch.SetSerieLabel(c, si, i, "sector");
+        ch.Push(c, si, i as float64, (i % 4) as float64 + 1.0);
+        i += 1;
+    }
+    ch.Layout(c);
+    Report("pie 12 sectors", c);
+}
+
+fn Text() {
+    let c = ch.NewChart(900.0, 460.0);
+    ch.SetTitle(c, "AAPL 1D", "engine mesh check");
+    ch.SetAxisName(c, "session", "USD");
+    ch.SetLegend(c, true);
+    let a: int32 = ch.LineSeries(c, "close", 0xFF4C9AFF);
+    let b: int32 = ch.LineSeries(c, "ma", 0xFFFFB020);
+    var i: int32 = 0;
+    while (i < 200) {
+        ch.Push(c, a, i as float64, 100.0 + Math.Sin(i as float64 * 0.2) * 8.0);
+        ch.Push(c, b, i as float64, 100.0 + Math.Sin(i as float64 * 0.2 - 0.4) * 6.0);
+        i += 1;
+    }
+    ch.Hover(c, 500.0, 200.0);
+    ch.Layout(c);
+    Report("line 200 + tooltip", c);
+}
+
+fn BoolText(b: bool) -> string {
+    if (b) { return "on"; }
+    return "off";
+}
+
+fn Report(tag: string, c: ch.Chart) {
+    let shapes: int32 = ch.ShapeCount(c);
+    let m: batch.Mesh = batch.Pack(c);
+    let tris: int32 = batch.TriangleCount(m);
+    let calls: int32 = batch.CallCount(m);
+    let labels: int32 = batch.LabelCount(m);
+    Io.Println(tag);
+    Io.Println("  shapes " + ToString(shapes) + " -> verts " + ToString(batch.VertexCount(m))
+    + " tris " + ToString(tris) + " calls " + ToString(calls) + " labels " + ToString(labels));
+}

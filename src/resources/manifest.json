@@ -1,6 +1,6 @@
 {
   "name": "blackengine-charts",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "kind": "engine-library",
   "entry": "src/Lib.wang",
   "namespace": "Charts.Runtime",
@@ -51,7 +51,10 @@
     "chart-title",
     "axis-names",
     "tooltip-box",
-    "legend-wrapping"
+    "legend-wrapping",
+    "engine-mesh-batching",
+    "vertex-color-pack",
+    "label-handoff"
   ],
   "pending": []
 }

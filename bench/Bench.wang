@@ -1,14 +1,39 @@
 // Micro-benchmarks for BlackEngine-Charts. Run with: wang run bench/Bench.wang
 import "../src/Lib.wang" as ch;
+import "../src/Batch.wang" as batch;
 
 fn main() {
     BenchCandles("candles 40k x1 pane", 40000, false);
+    BenchPack();
     BenchCandles("candles 40k + volume 40k, 2 panes", 40000, true);
     BenchLayoutLoop("layout x200 (2k points, 2 panes)", 2000, 200);
     BenchDecimate("LTTB 500k -> 2k", 500000, 2000);
     BenchDense("40k candles, 1280px, LOD on", 40000, 1280.0, true);
     BenchDense("40k candles, 1280px, LOD off", 40000, 1280.0, false);
     BenchDual("2k candles + pct band, dual axis, 2 panes", 2000);
+}
+
+fn BenchPack() {
+    let c = ch.NewChart(1280.0, 720.0);
+    let si: int32 = ch.CandleSeries(c, "price", 0);
+    var i: int32 = 0;
+    while (i < 40000) {
+        let base: float64 = 100.0 + Math.Sin(i as float64 * 0.01) * 5.0;
+        ch.PushCandle(c, si, base, base + 1.0, base - 1.0, base + 0.3);
+        i += 1;
+    }
+    ch.Layout(c);
+    let t0: int64 = Time.NowMs();
+    var m: batch.Mesh = batch.Pack(c);
+    var k: int32 = 0;
+    while (k < 100) {
+        m = batch.Pack(c);
+        k += 1;
+    }
+    let t1: int64 = Time.NowMs();
+    Io.Println("mesh pack (40k candles, 100 runs)");
+    Io.Println("  calls: " + ToString(batch.CallCount(m)) + "  tris: " + ToString(batch.TriangleCount(m))
+    + "  pack: " + ToString(t1 - t0) + " ms");
 }
 
 fn BenchCandles(label: string, n: int32, sub: bool) {

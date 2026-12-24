@@ -1,0 +1,345 @@
+import "../src/Lib.wang" as ch;
+
+fn Near(a: float64, b: float64, eps: float64) -> bool {
+    var d: float64 = a - b;
+    if (d < 0.0) { d = -d; }
+    return d <= eps;
+}
+
+fn CountKind(c: ch.Chart, kind: int64) -> int32 {
+    var n: int32 = 0;
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Kind == kind) { n += 1; }
+        i += 1;
+    }
+    return n;
+}
+
+fn CountColor(c: ch.Chart, color: int64) -> int32 {
+    var n: int32 = 0;
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Color == color) { n += 1; }
+        i += 1;
+    }
+    return n;
+}
+
+fn FirstKind(c: ch.Chart, kind: int64) -> ch.Shape {
+    var out: ch.Shape = ch.ShapeAt(c, 0);
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Kind == kind) { return s; }
+        i += 1;
+    }
+    return out;
+}
+
+fn PieOf(three: bool) -> ch.Chart {
+    let c = ch.NewChart(400.0, 400.0);
+    let si: int32 = ch.PieSeries(c, "share", 0);
+    ch.Push(c, si, 0.0, 50.0);
+    ch.Push(c, si, 1.0, 30.0);
+    if (three) { ch.Push(c, si, 2.0, 20.0); }
+    return c;
+}
+
+// ---------------- pie ----------------
+
+@Test
+fn PieEmitsOneWedgePerPositiveSlice() {
+    let c = PieOf(true);
+    ch.Layout(c);
+    AssertEq(CountKind(c, ch.SHAPE_POLYGON), 3);
+    AssertEq(CountKind(c, ch.SHAPE_RECT), 0);
+    AssertEq(CountKind(c, ch.SHAPE_TEXT), 0);
+}
+
+@Test
+fn PieSkipsZeroAndNegativeSlices() {
+    let c = ch.NewChart(400.0, 400.0);
+    let si: int32 = ch.PieSeries(c, "share", 0);
+    ch.Push(c, si, 0.0, 10.0);
+    ch.Push(c, si, 1.0, 0.0);
+    ch.Push(c, si, 2.0, -5.0);
+    ch.Push(c, si, 3.0, 10.0);
+    ch.Layout(c);
+    AssertEq(CountKind(c, ch.SHAPE_POLYGON), 2);
+}
+
+@Test
+fn PieSlicesUseThemePalette() {
+    let c = PieOf(true);
+    ch.Layout(c);
+    let theme: ch.Theme = ch.ThemeDark();
+    AssertEq(CountColor(c, theme.Series.Get(0)), 1);
+    AssertEq(CountColor(c, theme.Series.Get(1)), 1);
+    AssertEq(CountColor(c, theme.Series.Get(2)), 1);
+}
+
+@Test
+fn PieExplicitColorOverridesPalette() {
+    let c = ch.NewChart(400.0, 400.0);
+    let si: int32 = ch.PieSeries(c, "share", 0xFF112233);
+    ch.Push(c, si, 0.0, 1.0);
+    ch.Push(c, si, 1.0, 1.0);
+    ch.Layout(c);
+    AssertEq(CountColor(c, 0xFF112233), 2);
+}
+
+@Test
+fn PieWedgeSweepIsProportional() {
+    let half = ch.NewChart(400.0, 400.0);
+    let a: int32 = ch.PieSeries(half, "half", 0);
+    ch.Push(half, a, 0.0, 50.0);
+    ch.Push(half, a, 1.0, 50.0);
+    ch.Layout(half);
+    let full = ch.NewChart(400.0, 400.0);
+    let b: int32 = ch.PieSeries(full, "full", 0);
+    ch.Push(full, b, 0.0, 100.0);
+    ch.Layout(full);
+    let halfPts: int32 = FirstKind(half, ch.SHAPE_POLYGON).Pts.Len();
+    let fullPts: int32 = FirstKind(full, ch.SHAPE_POLYGON).Pts.Len();
+    // arc tessellation is capped, so a full circle is roughly 2x a half circle
+    Assert(fullPts > halfPts * 3 / 2);
+    Assert(fullPts <= 2 * (96 + 1) + 2);
+}
+
+@Test
+fn PieDonutAddsInnerRing() {
+    let solid = PieOf(true);
+    ch.Layout(solid);
+    let solidPts: int32 = FirstKind(solid, ch.SHAPE_POLYGON).Pts.Len();
+
+    let donut = PieOf(true);
+    ch.SetPie(donut, 0.55, -1.5707963267948966);
+    ch.Layout(donut);
+    let donutPts: int32 = FirstKind(donut, ch.SHAPE_POLYGON).Pts.Len();
+    Assert(donutPts > solidPts);
+    AssertEq(CountKind(donut, ch.SHAPE_POLYGON), 3);
+}
+
+@Test
+fn PieIgnoresCartesianGrid() {
+    let c = PieOf(true);
+    ch.Layout(c);
+    AssertEq(CountKind(c, ch.SHAPE_POLYLINE), 0);
+}
+
+@Test
+fn PieInnerRatioIsClamped() {
+    let c = PieOf(true);
+    ch.SetPie(c, 5.0, 0.0);
+    AssertEq(c.PieInner, 0.85);
+    ch.SetPie(c, -2.0, 0.0);
+    AssertEq(c.PieInner, 0.0);
+}
+
+// ---------------- radar ----------------
+
+fn RadarOf(axes: int32) -> ch.Chart {
+    let c = ch.NewChart(400.0, 400.0);
+    let si: int32 = ch.RadarSeries(c, "hero", 0);
+    var i: int32 = 0;
+    while (i < axes) {
+        ch.Push(c, si, i as float64, (i + 1) as float64 * 10.0);
+        i += 1;
+    }
+    return c;
+}
+
+@Test
+fn RadarDrawsRingsSpokesAndPolygon() {
+    let c = RadarOf(5);
+    ch.Layout(c);
+    AssertEq(CountKind(c, ch.SHAPE_POLYGON), 1);
+    AssertEq(CountKind(c, ch.SHAPE_POLYLINE), 4 + 5);
+    AssertEq(CountKind(c, ch.SHAPE_TEXT), 5);
+}
+
+@Test
+fn RadarPolygonClosesTheLoop() {
+    let c = RadarOf(6);
+    ch.Layout(c);
+    let poly: ch.Shape = FirstKind(c, ch.SHAPE_POLYGON);
+    AssertEq(poly.Pts.Len(), (6 + 1) * 2);
+    Assert(Near(poly.Pts.Get(0), poly.Pts.Get(12), 1e-6));
+    Assert(Near(poly.Pts.Get(1), poly.Pts.Get(13), 1e-6));
+}
+
+@Test
+fn RadarNormalisesToSeriesMax() {
+    let c = ch.NewChart(400.0, 400.0);
+    let si: int32 = ch.RadarSeries(c, "hero", 0);
+    ch.Push(c, si, 0.0, 100.0);
+    ch.Push(c, si, 1.0, 100.0);
+    ch.Push(c, si, 2.0, 100.0);
+    ch.Layout(c);
+    let poly: ch.Shape = FirstKind(c, ch.SHAPE_POLYGON);
+    var cx: float64 = c.Plot.X + c.Plot.W * 0.5;
+    var cy: float64 = c.Plot.Y + c.Plot.H * 0.5;
+    var r: float64 = c.Plot.W;
+    if (c.Plot.H < r) { r = c.Plot.H; }
+    r = r * 0.5 - 26.0;
+    var maxDist: float64 = 0.0;
+    var i: int32 = 0;
+    while (i < 3) {
+        let dx: float64 = poly.Pts.Get(i * 2) - cx;
+        let dy: float64 = poly.Pts.Get(i * 2 + 1) - cy;
+        let d: float64 = Math.Sqrt(dx * dx + dy * dy);
+        if (d > maxDist) { maxDist = d; }
+        i += 1;
+    }
+    // all three points at full value -> all sit on the outer ring (max is 1.1x data)
+    Assert(Near(maxDist, r / 1.1, 1.0));
+}
+
+@Test
+fn RadarNeedsThreeAxes() {
+    let c = RadarOf(2);
+    ch.Layout(c);
+    AssertEq(ch.ShapeCount(c), 0);
+}
+
+@Test
+fn RadarRingCountIsConfigurable() {
+    let c = RadarOf(4);
+    ch.SetRadarRings(c, 2);
+    ch.Layout(c);
+    AssertEq(CountKind(c, ch.SHAPE_POLYLINE), 2 + 4);
+    ch.SetRadarRings(c, 99);
+    AssertEq(c.RadarRings, 8);
+}
+
+// ---------------- legend ----------------
+
+@Test
+fn LegendPushesPlotDown() {
+    let plain = ch.NewChart(400.0, 300.0);
+    let a: int32 = ch.LineSeries(plain, "a", 0);
+    ch.Push(plain, a, 0.0, 1.0);
+    ch.Push(plain, a, 1.0, 2.0);
+    ch.Layout(plain);
+    let plainTop: float64 = plain.Plot.Y;
+    let plainH: float64 = plain.Plot.H;
+
+    let withLegend = ch.NewChart(400.0, 300.0);
+    let b: int32 = ch.LineSeries(withLegend, "a", 0);
+    ch.Push(withLegend, b, 0.0, 1.0);
+    ch.Push(withLegend, b, 1.0, 2.0);
+    ch.SetLegend(withLegend, true);
+    ch.Layout(withLegend);
+    AssertEq(withLegend.Plot.Y, plainTop + 18.0);
+    AssertEq(withLegend.Plot.H, plainH - 18.0);
+}
+
+@Test
+fn LegendEmitsSwatchAndLabelPerSerie() {
+    let c = ch.NewChart(400.0, 300.0);
+    let a: int32 = ch.LineSeries(c, "close", 0);
+    let b: int32 = ch.BarSeries(c, "volume", 0xFF3366FF);
+    ch.Push(c, a, 0.0, 1.0);
+    ch.Push(c, b, 0.0, 2.0);
+    ch.SetLegend(c, true);
+    ch.Layout(c);
+    var swatches: int32 = 0;
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Kind == ch.SHAPE_RECT && s.W == 9.0 && s.H == 9.0) { swatches += 1; }
+        i += 1;
+    }
+    AssertEq(swatches, 2);
+}
+
+@Test
+fn HiddenSerieLeavesLegend() {
+    let c = ch.NewChart(400.0, 300.0);
+    let a: int32 = ch.LineSeries(c, "a", 0);
+    ch.Push(c, a, 0.0, 1.0);
+    ch.SetLegend(c, true);
+    ch.Layout(c);
+    let before: int32 = ch.ShapeCount(c);
+    ch.ClearData(c);
+    ch.Layout(c);
+    Assert(ch.ShapeCount(c) < before);
+}
+
+// ---------------- markLine ----------------
+
+@Test
+fn MarkLineDrawsAcrossPlotAtValue() {
+    let c = ch.NewChart(400.0, 300.0);
+    let a: int32 = ch.LineSeries(c, "a", 0);
+    var i: int32 = 0;
+    while (i <= 10) {
+        ch.Push(c, a, i as float64, i as float64);
+        i += 1;
+    }
+    ch.AddMarkLine(c, 5.0);
+    ch.Layout(c);
+    AssertEq(CountColor(c, ch.MARK_LINE), 2);
+    let line: ch.Shape = FirstKind(c, ch.SHAPE_RECT);
+    var mark: ch.Shape = line;
+    var k: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (k < total) {
+        let s: ch.Shape = ch.ShapeAt(c, k);
+        if (s.Kind == ch.SHAPE_RECT && s.Color == ch.MARK_LINE) { mark = s; }
+        k += 1;
+    }
+    AssertEq(mark.W, c.Plot.W);
+    AssertEq(mark.H, 1.0);
+    Assert(Near(mark.Y, ch.ValueToY(c, 5.0) - 0.5, 1e-9));
+}
+
+@Test
+fn MarkLineOutsideRangeIsSkipped() {
+    let c = ch.NewChart(400.0, 300.0);
+    let a: int32 = ch.LineSeries(c, "a", 0);
+    ch.Push(c, a, 0.0, 0.0);
+    ch.Push(c, a, 1.0, 10.0);
+    ch.AddMarkLine(c, 99.0);
+    ch.Layout(c);
+    AssertEq(CountColor(c, ch.MARK_LINE), 0);
+}
+
+@Test
+fn MarkLineIsCappedAndClearable() {
+    let c = ch.NewChart(400.0, 300.0);
+    var i: int32 = 0;
+    while (i < 40) {
+        ch.AddMarkLine(c, i as float64);
+        i += 1;
+    }
+    AssertEq(c.MarkYs.Len(), 16);
+    ch.ClearMarkLines(c);
+    AssertEq(c.MarkYs.Len(), 0);
+}
+
+@Test
+fn MarkLineCarriesFormattedLabel() {
+    let c = ch.NewChart(400.0, 300.0);
+    let a: int32 = ch.LineSeries(c, "a", 0);
+    ch.Push(c, a, 0.0, 0.0);
+    ch.Push(c, a, 1.0, 10.0);
+    ch.AddMarkLine(c, 2.5);
+    ch.Layout(c);
+    var label: string = "";
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Kind == ch.SHAPE_TEXT && s.Color == ch.MARK_LINE) { label = s.Text; }
+        i += 1;
+    }
+    Assert(label == "2.50");
+}

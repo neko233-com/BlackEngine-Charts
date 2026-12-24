@@ -76,6 +76,17 @@ if (tip.Ok) { /* tip.Index / tip.X / tip.Y / tip.Value / tip.Label */ }
 **系列** — `LineSeries`、`BarSeries`、`CandleSeries`、`ScatterSeries`、`Push`、
 `PushCandle`、`SerieColor`。
 
+**饼图 / 环形图** — `PieSeries`、`SetPie(innerRatio, startRadians)`（inner 为 `0` 是饼图，
+`0.55` 是环形），扇区按顺序取主题调色板，系列自带颜色则整块同色；0 值与负值跳过，
+角度严格按数值占比，单扇区弧线细分上限 96 点。
+
+**雷达图** — `RadarSeries`、`SetRadarRings(n)`。轴标签取系列的 `Xs`，半径按
+`max(值) * 1.1` 归一化，每个系列各自闭合多边形；少于 3 个轴不绘制。
+
+**图例 / 标线** — `SetLegend(true)` 在绘图区上方预留 18 px，为每个可见系列画
+9×9 色块加名称；`AddMarkLine(v)` 在对应值处横贯一条 1 px 琥珀色标线并在左端写数值
+（最多 16 条，`ClearMarkLines()` 清空）。笛卡尔与径向模式都生效。
+
 **轴与刻度** — `NiceScale(min,max,splits)`、`ValueToY`、`BandToX`、`BandWidth`。
 刻度用 Heckbert 的 1/2/5/10 nice number（与 XCharts 同族）；柱状图与 K 线强制
 把 0 基线纳入可视区间，负值柱从零轴向下长。
@@ -97,23 +108,25 @@ if (tip.Ok) { /* tip.Index / tip.X / tip.Y / tip.Value / tip.Label */ }
 | --- | --- | --- |
 | `SHAPE_RECT` | 网格线、柱体、K 线影线/实体、散点 | `X Y W H Color` |
 | `SHAPE_POLYLINE` | 折线系列、轴框 | `Pts`（x,y 成对）、`Width`、`Color` |
-| `SHAPE_TEXT` | Y 刻度文字、X 标签 | `X Y Text FontSize Color` |
+| `SHAPE_TEXT` | Y 刻度文字、X 标签、图例、标线 | `X Y Text FontSize Color` |
+| `SHAPE_POLYGON` | 饼图扇区、雷达面（填充，闭合） | `Pts`（x,y 成对）、`Color` |
 
 颜色统一 `0xAARRGGBB`，用 `int64` 存（`int32` 高位溢出）。
 
 ## 测试
 
 ```bash
-wang test          # 35 个用例：刻度、LTTB、几何、缩放、tooltip、主题、资源
+wang test          # 55 个用例：刻度、LTTB、几何、缩放、tooltip、主题、资源
 wang check src/Lib.wang
 ```
 
 ## 现状
 
-M1（本次提交）：折线 / 柱状 / K 线 / 散点、nice 刻度、类目 X 轴、LTTB 抽稀、
-dataZoom + pan + 锚点缩放、tooltip 命中、深/浅主题、资源清单校验。
+0.2.0（本次提交）：在 M1 的折线 / 柱状 / K 线 / 散点、nice 刻度、类目 X 轴、
+LTTB 抽稀、dataZoom + pan + 锚点缩放、tooltip 命中、深/浅主题、资源清单校验之上，
+补上饼图 + 环形图、雷达图、图例、标线。
 
-未做：饼图、雷达、图例、markLine、多子图（成交量子图 / MACD / KDJ）、动画。
+未做：多子图（成交量子图 / MACD / KDJ）、动画、饼图与雷达的 tooltip。
 见 `src/resources/manifest.json` 的 `pending`。
 
 ## Wang 所有权坑（改代码前先看）

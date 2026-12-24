@@ -1,14 +1,18 @@
 {
   "name": "blackengine-charts",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "kind": "engine-library",
   "entry": "src/Lib.wang",
   "namespace": "Charts.Runtime",
-  "series": ["line", "bar", "candle", "scatter"],
+  "series": ["line", "bar", "candle", "scatter", "pie", "radar"],
   "capabilities": [
     "nice-scale-axis",
     "categorical-x",
     "line-bar-candle-scatter-geometry",
+    "pie-donut-wedges",
+    "radar-rings-spokes",
+    "legend",
+    "mark-line",
     "shape-stream-output",
     "data-zoom",
     "zoom-at-anchor",
@@ -18,5 +22,5 @@
     "dark-light-theme",
     "fixed-point-formatting"
   ],
-  "pending": ["pie", "radar", "legend", "mark-line", "multi-subplot", "animation"]
+  "pending": ["multi-subplot", "animation", "tooltip-pie-radar"]
 }

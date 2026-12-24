@@ -80,6 +80,20 @@ if (tip.Ok) { /* tip.Index / tip.X / tip.Y / tip.Value / tip.Label */ }
 **Series** — `LineSeries`, `BarSeries`, `CandleSeries`, `ScatterSeries`, `Push`,
 `PushCandle`, `SerieColor`.
 
+**Pie / donut** — `PieSeries`, `SetPie(innerRatio, startRadians)` (inner `0` = pie,
+`0.55` = donut), slices take palette colours in order unless the serie carries an
+explicit colour; zero/negative slices are skipped, sweep is value-proportional,
+arc tessellation is capped at 96 points per slice.
+
+**Radar** — `RadarSeries`, `SetRadarRings(n)`. Axis labels come from the serie's
+`Xs`, the radius normalises to `max(values) * 1.1`, and each serie closes its own
+polygon. Fewer than 3 points draws nothing.
+
+**Legend / markLine** — `SetLegend(true)` reserves an 18 px band above the plot
+and emits a 9x9 swatch plus a label per visible serie; `AddMarkLine(v)` draws a
+1 px amber rule across the plot with the value printed at its left end (max 16,
+`ClearMarkLines()` to reset). Both work in cartesian and radial mode.
+
 **Axis / scale** — `NiceScale(min,max,splits)`, `ValueToY`, `BandToX`, `BandWidth`.
 Scales use Heckbert's 1/2/5/10 nice numbers (same family as XCharts), and bar /
 candle charts force the zero baseline into the visible range.
@@ -102,25 +116,27 @@ no dependency on the host's number formatting.
 | --- | --- | --- |
 | `SHAPE_RECT` | grid, bar body, candle wick/body, scatter dot | `X Y W H Color` |
 | `SHAPE_POLYLINE` | line series, axis frame | `Pts` (x,y pairs), `Width`, `Color` |
-| `SHAPE_TEXT` | tick labels, axis labels | `X Y Text FontSize Color` |
+| `SHAPE_TEXT` | tick labels, axis labels, legend, markLine | `X Y Text FontSize Color` |
+| `SHAPE_POLYGON` | pie wedge, radar area (filled, closed) | `Pts` (x,y pairs), `Color` |
 
 Colours are `0xAARRGGBB` in `int64` (int32 overflows on the high byte).
 
 ## Tests
 
 ```bash
-wang test          # 35 tests: scales, LTTB, geometry, zoom, tooltip, themes, resources
+wang test          # 55 tests: scales, LTTB, geometry, zoom, tooltip, themes, resources
 wang check src/Lib.wang
 ```
 
 ## Status
 
-M1 (this commit): line / bar / candle / scatter, nice scales, categorical X,
-LTTB decimation, data zoom + pan + zoom-at-anchor, tooltip hit-testing, dark /
-light themes, resource manifest validation.
+0.2.0 (this commit): pie + donut, radar, legend, markLine on top of M1's line /
+bar / candle / scatter, nice scales, categorical X, LTTB decimation, data zoom +
+pan + zoom-at-anchor, tooltip hit-testing, dark / light themes, manifest
+validation.
 
-Not yet: pie, radar, legend, mark-line, multi-subplot (MACD/KDJ panes), animation.
-Tracked in `src/resources/manifest.json` → `pending`.
+Not yet: multi-subplot (volume / MACD / KDJ panes), animation, tooltip for
+pie/radar. Tracked in `src/resources/manifest.json` → `pending`.
 
 ## Ownership notes (Wang)
 

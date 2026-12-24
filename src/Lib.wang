@@ -22,6 +22,8 @@ pub let CHART_LINE: int64 = 0;
 pub let CHART_BAR: int64 = 1;
 pub let CHART_CANDLE: int64 = 2;
 pub let CHART_SCATTER: int64 = 3;
+pub let CHART_PIE: int64 = 4;
+pub let CHART_RADAR: int64 = 5;
 
 pub let AXIS_VALUE: int64 = 0;
 pub let AXIS_CATEGORY: int64 = 1;
@@ -29,9 +31,12 @@ pub let AXIS_CATEGORY: int64 = 1;
 pub let SHAPE_POLYLINE: int64 = 0;
 pub let SHAPE_RECT: int64 = 1;
 pub let SHAPE_TEXT: int64 = 2;
+pub let SHAPE_POLYGON: int64 = 3;
 
 pub let CANDLE_UP: int64 = 0xFFF97066;
 pub let CANDLE_DOWN: int64 = 0xFF32D583;
+pub let MARK_LINE: int64 = 0xFFFFB020;
+pub let LEGEND_PITCH: float64 = 96.0;
 
 let GUTTER_LEFT: float64 = 58.0;
 let GUTTER_TOP: float64 = 12.0;
@@ -355,6 +360,11 @@ class Chart {
     VisStart: int32;
     VisEnd: int32;
     Dirty: bool;
+    PieInner: float64;
+    PieStart: float64;
+    RadarRings: int32;
+    ShowLegend: bool;
+    MarkYs: List<float64>;
 
     fn AddSerie(kind: int64, name: string, color: int64) -> int32 {
         let s: Serie = new Serie {
@@ -465,13 +475,46 @@ class Chart {
         self.Dirty = true;
     }
 
+    fn ApplyPie(inner: float64, start: float64) {
+        self.PieInner = ClampF(inner, 0.0, 0.85);
+        self.PieStart = start;
+        self.Dirty = true;
+    }
+
+    fn ApplyRadarRings(n: int32) {
+        var rings: int32 = n;
+        if (rings < 1) { rings = 1; }
+        if (rings > 8) { rings = 8; }
+        self.RadarRings = rings;
+        self.Dirty = true;
+    }
+
+    fn ApplyLegend(on: bool) {
+        self.ShowLegend = on;
+        self.Dirty = true;
+    }
+
+    fn PushMarkY(v: float64) {
+        if (self.MarkYs.Len() >= 16) { return; }
+        self.MarkYs.Push(v);
+        self.Dirty = true;
+    }
+
+    fn ClearMarkYs() {
+        self.MarkYs.Clear();
+        self.Dirty = true;
+    }
+
     fn CalcPlot() -> Rect {
         let pad: float64 = self.Style.Padding;
         var w: float64 = self.Vp.W - pad - pad - GUTTER_LEFT - GUTTER_RIGHT;
         var h: float64 = self.Vp.H - pad - pad - GUTTER_TOP - GUTTER_BOTTOM;
+        if (self.ShowLegend) { h = h - 18.0; }
         if (w < 1.0) { w = 1.0; }
         if (h < 1.0) { h = 1.0; }
-        return MkRect(self.Vp.X + pad + GUTTER_LEFT, self.Vp.Y + pad + GUTTER_TOP, w, h);
+        var top: float64 = self.Vp.Y + pad + GUTTER_TOP;
+        if (self.ShowLegend) { top = top + 18.0; }
+        return MkRect(self.Vp.X + pad + GUTTER_LEFT, top, w, h);
     }
 
     fn ResolveVisible(n: int32) {
@@ -705,15 +748,297 @@ class Chart {
                 if (s.Kind == CHART_LINE) { self.EmitLine(s, color); }
                 else if (s.Kind == CHART_BAR) { self.EmitBar(s, color); }
                 else if (s.Kind == CHART_CANDLE) { self.EmitCandle(s); }
-                else { self.EmitScatter(s, color); }
+                else if (s.Kind == CHART_SCATTER) { self.EmitScatter(s, color); }
             }
             si += 1;
         }
     }
 
+    // ---------------- Charts.Runtime.Component : legend / markLine ----------------
+
+    fn EmitLegend() {
+        if (!self.ShowLegend) { return; }
+        let y: float64 = self.Vp.Y + self.Style.Padding;
+        var x: float64 = self.Vp.X + self.Style.Padding + 4.0;
+        var si: int32 = 0;
+        while (si < self.Series.Len()) {
+            let s: Serie = self.Series.Get(si);
+            if (!s.Hidden && x + LEGEND_PITCH * 0.5 < self.Vp.X + self.Vp.W) {
+                let sw: Shape = NewShape(SHAPE_RECT, SerieColor(self, si));
+                sw.X = x;
+                sw.Y = y + 3.0;
+                sw.W = 9.0;
+                sw.H = 9.0;
+                self.Shapes.Push(sw);
+                let tx: Shape = NewShape(SHAPE_TEXT, self.Style.Text);
+                tx.X = x + 13.0;
+                tx.Y = y;
+                tx.FontSize = self.Style.FontSize;
+                tx.Text = s.Name;
+                self.Shapes.Push(tx);
+            }
+            x = x + LEGEND_PITCH;
+            si += 1;
+        }
+    }
+
+    fn EmitMarkLines() {
+        var i: int32 = 0;
+        while (i < self.MarkYs.Len()) {
+            let v: float64 = self.MarkYs.Get(i);
+            let y: float64 = ValueToY(self, v);
+            if (y >= self.Plot.Y - 0.5 && y <= self.Plot.Y + self.Plot.H + 0.5) {
+                let line: Shape = NewShape(SHAPE_RECT, MARK_LINE);
+                line.X = self.Plot.X;
+                line.Y = y - 0.5;
+                line.W = self.Plot.W;
+                line.H = 1.0;
+                self.Shapes.Push(line);
+                let tx: Shape = NewShape(SHAPE_TEXT, MARK_LINE);
+                tx.X = self.Plot.X + 4.0;
+                tx.Y = y - 15.0;
+                tx.FontSize = self.Style.FontSize;
+                tx.Text = FormatNumber(v, 2);
+                self.Shapes.Push(tx);
+            }
+            i += 1;
+        }
+    }
+
+    // ---------------- Charts.Runtime.Serie : pie / radar ----------------
+
+    fn HasRadial() -> bool {
+        var si: int32 = 0;
+        while (si < self.Series.Len()) {
+            let s: Serie = self.Series.Get(si);
+            if (s.Kind == CHART_PIE || s.Kind == CHART_RADAR) { return true; }
+            si += 1;
+        }
+        return false;
+    }
+
+    fn CalcRadialPlot() -> Rect {
+        let pad: float64 = self.Style.Padding + 6.0;
+        var top: float64 = self.Vp.Y + pad;
+        if (self.ShowLegend) { top = top + 18.0; }
+        var w: float64 = self.Vp.W - pad - pad;
+        var h: float64 = self.Vp.Y + self.Vp.H - pad - top;
+        if (w < 1.0) { w = 1.0; }
+        if (h < 1.0) { h = 1.0; }
+        return MkRect(self.Vp.X + pad, top, w, h);
+    }
+
+    fn SliceColor(si: int32, idx: int32) -> int64 {
+        let s: Serie = self.Series.Get(si);
+        if (s.Color != 0) { return s.Color; }
+        let pal: List<int64> = self.Style.Series;
+        if (pal.Len() <= 0) { return 0xFF4C9AFF; }
+        return pal.Get((si + idx) % pal.Len());
+    }
+
+    fn EmitWedge(cx: float64, cy: float64, r: float64, inner: float64, start: float64, sweep: float64, color: int64) {
+        let pts: List<float64> = List.New();
+        var steps: int32 = Math.Ceil(sweep / 0.08) as int32;
+        if (steps < 2) { steps = 2; }
+        if (steps > 96) { steps = 96; }
+        var i: int32 = 0;
+        while (i <= steps) {
+            let a: float64 = start + sweep * (i as float64) / (steps as float64);
+            pts.Push(cx + Math.Cos(a) * r);
+            pts.Push(cy + Math.Sin(a) * r);
+            i += 1;
+        }
+        if (inner > 0.5) {
+            var j: int32 = steps;
+            while (j >= 0) {
+                let b: float64 = start + sweep * (j as float64) / (steps as float64);
+                pts.Push(cx + Math.Cos(b) * inner);
+                pts.Push(cy + Math.Sin(b) * inner);
+                j -= 1;
+            }
+        } else {
+            pts.Push(cx);
+            pts.Push(cy);
+        }
+        let sh: Shape = NewShape(SHAPE_POLYGON, color);
+        sh.Pts = pts;
+        self.Shapes.Push(sh);
+    }
+
+    fn EmitPie() {
+        let cx: float64 = self.Plot.X + self.Plot.W * 0.5;
+        let cy: float64 = self.Plot.Y + self.Plot.H * 0.5;
+        var r: float64 = self.Plot.W;
+        if (self.Plot.H < r) { r = self.Plot.H; }
+        r = r * 0.5 - 8.0;
+        if (r < 4.0) { return; }
+        let inner: float64 = r * self.PieInner;
+        var si: int32 = 0;
+        while (si < self.Series.Len()) {
+            let s: Serie = self.Series.Get(si);
+            if (s.Kind == CHART_PIE && !s.Hidden) {
+                var total: float64 = 0.0;
+                var k: int32 = 0;
+                while (k < s.Ys.Len()) {
+                    let v: float64 = s.Ys.Get(k);
+                    if (v > 0.0) { total = total + v; }
+                    k += 1;
+                }
+                if (total > 0.0) {
+                    var angle: float64 = self.PieStart;
+                    var i: int32 = 0;
+                    while (i < s.Ys.Len()) {
+                        let v: float64 = s.Ys.Get(i);
+                        if (v > 0.0) {
+                            let sweep: float64 = v / total * 6.283185307179586;
+                            self.EmitWedge(cx, cy, r, inner, angle, sweep, self.SliceColor(si, i));
+                            angle = angle + sweep;
+                        }
+                        i += 1;
+                    }
+                }
+            }
+            si += 1;
+        }
+    }
+
+    fn RadarMax() -> float64 {
+        var max: float64 = 0.0;
+        var si: int32 = 0;
+        while (si < self.Series.Len()) {
+            let s: Serie = self.Series.Get(si);
+            if (s.Kind == CHART_RADAR && !s.Hidden) {
+                var k: int32 = 0;
+                while (k < s.Ys.Len()) {
+                    let v: float64 = s.Ys.Get(k);
+                    if (v > max) { max = v; }
+                    k += 1;
+                }
+            }
+            si += 1;
+        }
+        if (!self.YAxis.AutoScale && self.YAxis.Max > max) { max = self.YAxis.Max; }
+        if (max <= 0.0) { max = 1.0; }
+        return max * 1.1;
+    }
+
+    fn RadarAxesCount() -> int32 {
+        var n: int32 = 0;
+        var si: int32 = 0;
+        while (si < self.Series.Len()) {
+            let s: Serie = self.Series.Get(si);
+            if (s.Kind == CHART_RADAR && s.Ys.Len() > n) { n = s.Ys.Len(); }
+            si += 1;
+        }
+        return n;
+    }
+
+    fn RadarPointAngle(i: int32, axes: int32) -> float64 {
+        return -1.5707963267948966 + 6.283185307179586 * (i as float64) / (axes as float64);
+    }
+
+    fn EmitRadarRing(cx: float64, cy: float64, r: float64, axes: int32) {
+        let pts: List<float64> = List.New();
+        var i: int32 = 0;
+        while (i <= axes) {
+            let a: float64 = self.RadarPointAngle(i % axes, axes);
+            pts.Push(cx + Math.Cos(a) * r);
+            pts.Push(cy + Math.Sin(a) * r);
+            i += 1;
+        }
+        let sh: Shape = NewShape(SHAPE_POLYLINE, self.Style.Grid);
+        sh.Pts = pts;
+        sh.Width = 1.0;
+        self.Shapes.Push(sh);
+    }
+
+    fn EmitRadar() {
+        let axes: int32 = self.RadarAxesCount();
+        if (axes < 3) { return; }
+        let cx: float64 = self.Plot.X + self.Plot.W * 0.5;
+        let cy: float64 = self.Plot.Y + self.Plot.H * 0.5;
+        var r: float64 = self.Plot.W;
+        if (self.Plot.H < r) { r = self.Plot.H; }
+        r = r * 0.5 - 26.0;
+        if (r < 6.0) { return; }
+        let max: float64 = self.RadarMax();
+        var ring: int32 = 1;
+        while (ring <= self.RadarRings) {
+            self.EmitRadarRing(cx, cy, r * (ring as float64) / (self.RadarRings as float64), axes);
+            ring += 1;
+        }
+        // spokes + axis labels from the first radar serie
+        var si: int32 = 0;
+        while (si < self.Series.Len()) {
+            let s: Serie = self.Series.Get(si);
+            if (s.Kind == CHART_RADAR && s.Ys.Len() == axes) {
+                var i: int32 = 0;
+                while (i < axes) {
+                    let a: float64 = self.RadarPointAngle(i, axes);
+                    let spoke: Shape = NewShape(SHAPE_POLYLINE, self.Style.Axis);
+                    let sp: List<float64> = List.New();
+                    sp.Push(cx);
+                    sp.Push(cy);
+                    sp.Push(cx + Math.Cos(a) * r);
+                    sp.Push(cy + Math.Sin(a) * r);
+                    spoke.Pts = sp;
+                    spoke.Width = 1.0;
+                    self.Shapes.Push(spoke);
+                    let tx: Shape = NewShape(SHAPE_TEXT, self.Style.Text);
+                    tx.X = cx + Math.Cos(a) * (r + 6.0) - 12.0;
+                    tx.Y = cy + Math.Sin(a) * (r + 8.0) - 6.0;
+                    tx.FontSize = self.Style.FontSize;
+                    tx.Text = FormatNumber(s.Xs.Get(i), 0);
+                    self.Shapes.Push(tx);
+                    i += 1;
+                }
+                break;
+            }
+            si += 1;
+        }
+        // serie polygons
+        si = 0;
+        while (si < self.Series.Len()) {
+            let s2: Serie = self.Series.Get(si);
+            if (s2.Kind == CHART_RADAR && !s2.Hidden && s2.Ys.Len() >= 3) {
+                let poly: List<float64> = List.New();
+                var i2: int32 = 0;
+                while (i2 <= s2.Ys.Len()) {
+                    let idx: int32 = i2 % s2.Ys.Len();
+                    let v: float64 = s2.Ys.Get(idx);
+                    var rr: float64 = r * v / max;
+                    if (rr < 0.0) { rr = 0.0; }
+                    let a2: float64 = self.RadarPointAngle(idx, s2.Ys.Len());
+                    poly.Push(cx + Math.Cos(a2) * rr);
+                    poly.Push(cy + Math.Sin(a2) * rr);
+                    i2 += 1;
+                }
+                let sh2: Shape = NewShape(SHAPE_POLYGON, SerieColor(self, si));
+                sh2.Pts = poly;
+                sh2.Width = 2.0;
+                self.Shapes.Push(sh2);
+            }
+            si += 1;
+        }
+    }
+
+    fn EmitRadial() {
+        self.EmitPie();
+        self.EmitRadar();
+    }
+
     fn ComputeLayout() {
         self.Shapes.Clear();
+        if (self.HasRadial()) {
+            self.Plot = self.CalcRadialPlot();
+            self.EmitLegend();
+            if (self.Plot.W <= 1.0 || self.Plot.H <= 1.0) { return; }
+            self.EmitRadial();
+            self.Dirty = false;
+            return;
+        }
         self.Plot = self.CalcPlot();
+        self.EmitLegend();
         let n: int32 = PointCount(self);
         if (n <= 0) { return; }
         if (self.Plot.W <= 1.0 || self.Plot.H <= 1.0) { return; }
@@ -727,6 +1052,7 @@ class Chart {
         }
         self.EmitGrid(ticks);
         self.EmitXLabels();
+        self.EmitMarkLines();
         self.EmitSeries();
         self.EmitFrame();
         self.Dirty = false;
@@ -749,7 +1075,12 @@ pub fn NewChart(w: float64, h: float64) -> Chart {
         ScaleStep: 1.0,
         VisStart: 0,
         VisEnd: 0,
-        Dirty: true
+        Dirty: true,
+        PieInner: 0.0,
+        PieStart: -1.5707963267948966,
+        RadarRings: 4,
+        ShowLegend: false,
+        MarkYs: List.New()
     };
 }
 
@@ -893,4 +1224,33 @@ pub fn TipAt(ch: Chart, px: float64, py: float64, serieIndex: int32) -> Tip {
         Ok: true, Index: idx, X: BandToX(ch, idx), Y: ValueToY(ch, value),
         Value: value, Label: label
     };
+}
+// ---------------- Charts.Runtime : pie / radar / legend / markLine wrappers ----------------
+
+pub fn PieSeries(ch: Chart, name: string, color: int64) -> int32 {
+    return ch.AddSerie(CHART_PIE, name, color);
+}
+
+pub fn RadarSeries(ch: Chart, name: string, color: int64) -> int32 {
+    return ch.AddSerie(CHART_RADAR, name, color);
+}
+
+pub fn SetPie(ch: Chart, innerRatio: float64, startRadians: float64) {
+    ch.ApplyPie(innerRatio, startRadians);
+}
+
+pub fn SetRadarRings(ch: Chart, rings: int32) {
+    ch.ApplyRadarRings(rings);
+}
+
+pub fn SetLegend(ch: Chart, on: bool) {
+    ch.ApplyLegend(on);
+}
+
+pub fn AddMarkLine(ch: Chart, value: float64) {
+    ch.PushMarkY(value);
+}
+
+pub fn ClearMarkLines(ch: Chart) {
+    ch.ClearMarkYs();
 }

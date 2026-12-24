@@ -130,7 +130,7 @@ if (tip.Ok) { /* tip.Index / tip.X / tip.Y / tip.Value / tip.Label */ }
 ## 测试
 
 ```bash
-wang test          # 116 个用例：刻度、LTTB、几何、缩放、tooltip、标签、
+wang test          # 120 个用例：刻度、LTTB、几何、缩放、tooltip、标签、
                    # 动画、SVG 导出、多子图、双轴、LOD、主题、资源
 wang check src/Lib.wang
 ```
@@ -189,6 +189,20 @@ ch.Push(chart, si, 0.0, 62.0);
 画马蹄形轨道（默认 240 度）、刻度点、随 `Progress` 扫动的数值弧，中心是大号数值 +
 系列名。数值自动夹在 `[min,max]`，几何按画布自适应。
 
+## 标题 / 轴名 / tooltip 框
+
+```wang
+ch.SetTitle(chart, "AAPL · 1D", "悬停查看");
+ch.SetAxisName(chart, "交易日", "美元");
+ch.Hover(chart, px, py);   // 在该列画出 tooltip 框 + 十字线
+ch.ClearHover(chart);
+```
+
+tooltip 是画进 Shape 流的框，不依赖引擎 UI：`Hover()` 记录指针位置，下一次
+`Layout()` 输出底色矩形、每个可见直角坐标系列一行（`名称  数值`）和竖直十字线。
+靠近右边缘时自动翻到光标左侧，且不会超出画布。图例现在最多换行 4 行，并相应压缩
+绘图区，12 条系列也不会把图例挤出屏幕。
+
 ## SVG 导出
 
 `src/Svg.wang` 的 `ToSvg(chart) -> string` 把 Shape 流写成独立 `.svg`（rect /
@@ -201,7 +215,10 @@ wang run tools/Samples.wang     # 产出 samples/*.svg 与 samples/index.html
 
 ## 现状
 
-0.6.0（本次提交）：Catmull-Rom 平滑线、面积填充、堆叠柱、带扫动动画的仪表盘 ——
+0.7.0（本次提交）：标题/副标题、轴名、带十字线的 tooltip 框、可换行图例 ——
+金融教学 app 需要的 XCharts Pro 能力到此补齐。
+
+0.6.0：Catmull-Rom 平滑线、面积填充、堆叠柱、带扫动动画的仪表盘 ——
 补完金融教学 app 目标下的 XCharts Pro 功能清单。
 
 0.5.0：动画状态机 + 全系列缓动入场、饼图/雷达 tooltip、条目标签、

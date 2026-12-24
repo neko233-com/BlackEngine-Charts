@@ -402,6 +402,13 @@ class Chart {
     AnimElapsed: int32;
     AnimOn: bool;
     Progress: float64;
+    Title: string;
+    Subtitle: string;
+    XName: string;
+    YName: string;
+    ShowTip: bool;
+    TipX: float64;
+    TipY: float64;
 
     fn AddSerie(kind: int64, name: string, color: int64) -> int32 {
         let s: Serie = new Serie {
@@ -424,6 +431,30 @@ class Chart {
             si += 1;
         }
         return false;
+    }
+
+    fn AssignTitle(title: string, subtitle: string) {
+        self.Title = title;
+        self.Subtitle = subtitle;
+        self.Dirty = true;
+    }
+
+    fn AssignAxisName(xName: string, yName: string) {
+        self.XName = xName;
+        self.YName = yName;
+        self.Dirty = true;
+    }
+
+    fn AssignTooltip(on: bool) {
+        self.ShowTip = on;
+        self.Dirty = true;
+    }
+
+    fn AssignHover(px: float64, py: float64) {
+        self.TipX = px;
+        self.TipY = py;
+        self.ShowTip = true;
+        self.Dirty = true;
     }
 
     fn AssignSmooth(si: int32, tension: float64) {
@@ -718,17 +749,63 @@ class Chart {
         }
     }
 
+    fn LegendItemWidth(text: string) -> float64 {
+        var w: float64 = 26.0 + (text.Len() as float64) * 6.6;
+        if (w < LEGEND_PITCH) { w = LEGEND_PITCH; }
+        return w;
+    }
+
+    // Rows the legend needs at the current width (1..4).
+    fn LegendRows() -> int32 {
+        if (!self.ShowLegend) { return 0; }
+        let avail: float64 = self.Vp.W - (self.Style.Padding + 4.0) * 2.0;
+        var x: float64 = 0.0;
+        var rows: int32 = 1;
+        var si: int32 = 0;
+        while (si < self.Series.Len()) {
+            let s: Serie = self.Series.Get(si);
+            if (!s.Hidden) {
+                if (s.Kind == CHART_PIE && s.Labels.Len() > 0 && s.Ys.Len() > 0) {
+                    var li: int32 = 0;
+                    while (li < s.Labels.Len()) {
+                        let w: float64 = self.LegendItemWidth(s.Labels.Get(li));
+                        if (x + w > avail && x > 0.0) { rows += 1; x = 0.0; }
+                        x = x + w;
+                        li += 1;
+                    }
+                } else {
+                    let w2: float64 = self.LegendItemWidth(s.Name);
+                    if (x + w2 > avail && x > 0.0) { rows += 1; x = 0.0; }
+                    x = x + w2;
+                }
+            }
+            si += 1;
+        }
+        if (rows > 4) { rows = 4; }
+        return rows;
+    }
+
+    fn TitleHeight() -> float64 {
+        var h: float64 = 0.0;
+        if (self.Title.Len() > 0) { h = h + self.Style.FontSize + 12.0; }
+        if (self.Subtitle.Len() > 0) { h = h + self.Style.FontSize + 8.0; }
+        return h;
+    }
+
     fn CalcPlot() -> Rect {
         let pad: float64 = self.Style.Padding;
         var right: float64 = GUTTER_RIGHT;
         if (self.HasAnyAxis1()) { right = GUTTER_RIGHT_AXIS; }
         var w: float64 = self.Vp.W - pad - pad - GUTTER_LEFT - right;
         var h: float64 = self.Vp.H - pad - pad - GUTTER_TOP - GUTTER_BOTTOM;
-        if (self.ShowLegend) { h = h - 18.0; }
+        let rows: int32 = self.LegendRows();
+        if (rows > 0) { h = h - 18.0 * (rows as float64); }
+        if (self.XName.Len() > 0) { h = h - 16.0; }
         if (w < 1.0) { w = 1.0; }
         if (h < 1.0) { h = 1.0; }
         var top: float64 = self.Vp.Y + pad + GUTTER_TOP;
-        if (self.ShowLegend) { top = top + 18.0; }
+        top = top + self.TitleHeight();
+        if (rows > 0) { top = top + 18.0 * (rows as float64); }
         return MkRect(self.Vp.X + pad + GUTTER_LEFT, top, w, h);
     }
 
@@ -1229,51 +1306,162 @@ class Chart {
 
     // ---------------- Charts.Runtime.Component : legend / markLine ----------------
 
+    fn LegendHead() -> float64 {
+        return self.Vp.Y + self.Style.Padding + self.TitleHeight();
+    }
+
+    fn EmitLegendSwatch(x: float64, y: float64, color: int64, text: string) {
+        let sw: Shape = NewShape(SHAPE_RECT, color);
+        sw.X = x;
+        sw.Y = y + 3.0;
+        sw.W = 9.0;
+        sw.H = 9.0;
+        self.Shapes.Push(sw);
+        let tx: Shape = NewShape(SHAPE_TEXT, self.Style.Text);
+        tx.X = x + 13.0;
+        tx.Y = y;
+        tx.FontSize = self.Style.FontSize;
+        tx.Text = text;
+        self.Shapes.Push(tx);
+    }
+
     fn EmitLegend() {
         if (!self.ShowLegend) { return; }
-        let y: float64 = self.Vp.Y + self.Style.Padding;
+        let availRight: float64 = self.Vp.X + self.Vp.W - self.Style.Padding - 4.0;
+        var y: float64 = self.LegendHead();
         var x: float64 = self.Vp.X + self.Style.Padding + 4.0;
         var si: int32 = 0;
         while (si < self.Series.Len()) {
             let s: Serie = self.Series.Get(si);
             if (!s.Hidden && s.Kind == CHART_PIE && s.Labels.Len() > 0 && s.Ys.Len() > 0) {
                 var li: int32 = 0;
-                while (li < s.Labels.Len() && x + LEGEND_PITCH * 0.5 < self.Vp.X + self.Vp.W) {
-                    let sw: Shape = NewShape(SHAPE_RECT, self.SliceColor(si, li));
-                    sw.X = x;
-                    sw.Y = y + 3.0;
-                    sw.W = 9.0;
-                    sw.H = 9.0;
-                    self.Shapes.Push(sw);
-                    let lt: Shape = NewShape(SHAPE_TEXT, self.Style.Text);
-                    lt.X = x + 13.0;
-                    lt.Y = y;
-                    lt.FontSize = self.Style.FontSize;
-                    lt.Text = s.Labels.Get(li);
-                    self.Shapes.Push(lt);
-                    x = x + LEGEND_PITCH;
+                while (li < s.Labels.Len()) {
+                    let w: float64 = self.LegendItemWidth(s.Labels.Get(li));
+                    if (x + w > availRight && x > self.Vp.X + self.Style.Padding + 4.0) {
+                        x = self.Vp.X + self.Style.Padding + 4.0;
+                        y = y + 18.0;
+                    }
+                    self.EmitLegendSwatch(x, y, self.SliceColor(si, li), s.Labels.Get(li));
+                    x = x + w;
                     li += 1;
                 }
                 si += 1;
                 continue;
             }
-            if (!s.Hidden && x + LEGEND_PITCH * 0.5 < self.Vp.X + self.Vp.W) {
-                let sw: Shape = NewShape(SHAPE_RECT, SerieColor(self, si));
-                sw.X = x;
-                sw.Y = y + 3.0;
-                sw.W = 9.0;
-                sw.H = 9.0;
-                self.Shapes.Push(sw);
-                let tx: Shape = NewShape(SHAPE_TEXT, self.Style.Text);
-                tx.X = x + 13.0;
-                tx.Y = y;
-                tx.FontSize = self.Style.FontSize;
-                tx.Text = s.Name;
-                self.Shapes.Push(tx);
+            if (!s.Hidden) {
+                let w2: float64 = self.LegendItemWidth(s.Name);
+                if (x + w2 > availRight && x > self.Vp.X + self.Style.Padding + 4.0) {
+                    x = self.Vp.X + self.Style.Padding + 4.0;
+                    y = y + 18.0;
+                }
+                self.EmitLegendSwatch(x, y, SerieColor(self, si), s.Name);
+                x = x + w2;
             }
-            x = x + LEGEND_PITCH;
             si += 1;
         }
+    }
+
+    fn EmitTitle() {
+        var y: float64 = self.Vp.Y + self.Style.Padding;
+        if (self.Title.Len() > 0) {
+            let t: Shape = NewShape(SHAPE_TEXT, self.Style.Text);
+            t.Text = self.Title;
+            t.FontSize = self.Style.FontSize + 3.0;
+            t.Align = 1;
+            t.X = self.Vp.X + self.Vp.W * 0.5;
+            t.Y = y;
+            self.Shapes.Push(t);
+            y = y + self.Style.FontSize + 12.0;
+        }
+        if (self.Subtitle.Len() > 0) {
+            let st: Shape = NewShape(SHAPE_TEXT, self.Style.Axis);
+            st.Text = self.Subtitle;
+            st.FontSize = self.Style.FontSize;
+            st.Align = 1;
+            st.X = self.Vp.X + self.Vp.W * 0.5;
+            st.Y = y;
+            self.Shapes.Push(st);
+        }
+    }
+
+    fn EmitAxisNames() {
+        if (self.XName.Len() > 0) {
+            let tx: Shape = NewShape(SHAPE_TEXT, self.Style.Text);
+            tx.Text = self.XName;
+            tx.FontSize = self.Style.FontSize;
+            tx.Align = 1;
+            tx.X = self.Plot.X + self.Plot.W * 0.5;
+            tx.Y = self.Plot.Y + self.Plot.H + 20.0;
+            self.Shapes.Push(tx);
+        }
+        if (self.YName.Len() > 0) {
+            let ty: Shape = NewShape(SHAPE_TEXT, self.Style.Text);
+            ty.Text = self.YName;
+            ty.FontSize = self.Style.FontSize;
+            ty.Align = 0;
+            ty.X = self.Plot.X + 2.0;
+            ty.Y = self.Plot.Y - self.Style.FontSize - 4.0;
+            self.Shapes.Push(ty);
+        }
+    }
+
+    // Nearest point under the pointer, across visible cartesian series.
+    fn EmitTip() {
+        if (!self.ShowTip) { return; }
+        let bw: float64 = BandWidth(self);
+        if (bw <= 0.0) { return; }
+        var idx: int32 = self.VisStart + Math.Floor((self.TipX - self.Plot.X) / bw) as int32;
+        if (idx < self.VisStart) { idx = self.VisStart; }
+        if (idx > self.VisEnd) { idx = self.VisEnd; }
+        let lines: List<string> = List.New();
+        var si: int32 = 0;
+        while (si < self.Series.Len()) {
+            let s: Serie = self.Series.Get(si);
+            if (!s.Hidden && idx < s.Ys.Len() && (s.Kind == CHART_LINE || s.Kind == CHART_BAR || s.Kind == CHART_SCATTER)) {
+                lines.Push(s.Name + "  " + FormatNumber(s.Ys.Get(idx), self.YAxis.Decimals));
+            }
+            si += 1;
+        }
+        if (lines.Len() == 0) { return; }
+        var boxW: float64 = 0.0;
+        var li: int32 = 0;
+        while (li < lines.Len()) {
+            let w: float64 = 18.0 + (lines.Get(li).Len() as float64) * 6.6;
+            if (w > boxW) { boxW = w; }
+            li += 1;
+        }
+        let boxH: float64 = 10.0 + (lines.Len() as float64) * (self.Style.FontSize + 5.0);
+        var bx: float64 = self.TipX + 12.0;
+        var by: float64 = self.TipY - boxH * 0.5;
+        if (bx + boxW > self.Vp.X + self.Vp.W - 4.0) { bx = self.TipX - boxW - 12.0; }
+        if (bx < self.Vp.X + 2.0) { bx = self.Vp.X + 2.0; }
+        if (by < self.Vp.Y + 2.0) { by = self.Vp.Y + 2.0; }
+        if (by + boxH > self.Vp.Y + self.Vp.H - 2.0) { by = self.Vp.Y + self.Vp.H - boxH - 2.0; }
+        let bg: Shape = NewShape(SHAPE_RECT, 0xFF23262E);
+        bg.X = bx;
+        bg.Y = by;
+        bg.W = boxW;
+        bg.H = boxH;
+        self.Shapes.Push(bg);
+        var ty: float64 = by + 5.0;
+        var li2: int32 = 0;
+        while (li2 < lines.Len()) {
+            let t: Shape = NewShape(SHAPE_TEXT, self.Style.Text);
+            t.Text = lines.Get(li2);
+            t.FontSize = self.Style.FontSize;
+            t.X = bx + 9.0;
+            t.Y = ty;
+            self.Shapes.Push(t);
+            ty = ty + self.Style.FontSize + 5.0;
+            li2 += 1;
+        }
+        // crosshair
+        let cx: Shape = NewShape(SHAPE_RECT, self.Style.Axis);
+        cx.X = self.Plot.X + ((idx - self.VisStart) as float64 + 0.5) * bw;
+        cx.Y = self.Plot.Y;
+        cx.W = 1.0;
+        cx.H = self.Plot.H;
+        self.Shapes.Push(cx);
     }
 
     fn EmitMarkLines() {
@@ -1314,7 +1502,9 @@ class Chart {
     fn CalcRadialPlot() -> Rect {
         let pad: float64 = self.Style.Padding + 6.0;
         var top: float64 = self.Vp.Y + pad;
-        if (self.ShowLegend) { top = top + 18.0; }
+        top = top + self.TitleHeight();
+        let rrows: int32 = self.LegendRows();
+        if (rrows > 0) { top = top + 18.0 * (rrows as float64); }
         var w: float64 = self.Vp.W - pad - pad;
         var h: float64 = self.Vp.Y + self.Vp.H - pad - top;
         if (w < 1.0) { w = 1.0; }
@@ -1656,6 +1846,7 @@ class Chart {
         self.Shapes.Clear();
         if (self.HasRadial()) {
             self.Plot = self.CalcRadialPlot();
+            self.EmitTitle();
             self.EmitLegend();
             if (self.Plot.W <= 1.0 || self.Plot.H <= 1.0) { return; }
             self.EmitRadial();
@@ -1669,6 +1860,7 @@ class Chart {
         let fw: float64 = full.W;
         let fh: float64 = full.H;
         self.Plot = full;
+        self.EmitTitle();
         self.EmitLegend();
         let n: int32 = PointCount(self);
         if (n <= 0) { return; }
@@ -1723,6 +1915,8 @@ class Chart {
         }
         // leave Plot describing the whole plot area, not the last pane
         self.Plot = MkRect(fx, fy, fw, fh);
+        self.EmitAxisNames();
+        self.EmitTip();
         self.Dirty = false;
     }
 }
@@ -1759,6 +1953,13 @@ pub fn NewChart(w: float64, h: float64) -> Chart {
         AnimMs: 0,
         AnimElapsed: 0,
         AnimOn: false,
+        Title: "",
+        Subtitle: "",
+        XName: "",
+        YName: "",
+        ShowTip: false,
+        TipX: 0.0,
+        TipY: 0.0,
         Progress: 1.0
     };
 }
@@ -2050,6 +2251,28 @@ pub fn SetStack(ch: Chart, si: int32, stack: int32) {
 pub fn SerieStack(ch: Chart, si: int32) -> int32 {
     if (si < 0 || si >= ch.Series.Len()) { return -1; }
     return ch.Series.Get(si).Stack;
+}
+
+// ---------------- Charts.Runtime.Component : title / axis names / tooltip box ----------------
+
+pub fn SetTitle(ch: Chart, title: string, subtitle: string) {
+    ch.AssignTitle(title, subtitle);
+}
+
+pub fn SetAxisName(ch: Chart, xName: string, yName: string) {
+    ch.AssignAxisName(xName, yName);
+}
+
+pub fn SetTooltip(ch: Chart, on: bool) {
+    ch.AssignTooltip(on);
+}
+
+pub fn Hover(ch: Chart, px: float64, py: float64) {
+    ch.AssignHover(px, py);
+}
+
+pub fn ClearHover(ch: Chart) {
+    ch.AssignTooltip(false);
 }
 
 pub fn SetSerieAxis(ch: Chart, si: int32, axis: int32) {

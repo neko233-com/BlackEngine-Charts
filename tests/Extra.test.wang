@@ -158,3 +158,96 @@ fn GaugeWidthIsBounded() {
     ch.SetGaugeWidth(c, 999.0);
     Assert(c.GaugeWidth == 60.0);
 }
+// ---------------- title / axis names / tooltip box / legend wrapping ----------------
+
+fn TextOf(c: ch.Chart) -> string {
+    var all: string = "";
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Kind == ch.SHAPE_TEXT) { all = all + s.Text + "|"; }
+        i += 1;
+    }
+    return all;
+}
+
+@Test
+fn TitlePushesThePlotDown() {
+    let plain = ch.NewChart(800.0, 400.0);
+    let a: int32 = ch.LineSeries(plain, "p", 0);
+    ch.Push(plain, a, 0.0, 1.0);
+    ch.Push(plain, a, 1.0, 2.0);
+    ch.Layout(plain);
+    let plainY: float64 = ch.PaneAt(plain, 0).Plot.Y;
+    let titled = ch.NewChart(800.0, 400.0);
+    let b: int32 = ch.LineSeries(titled, "p", 0);
+    ch.Push(titled, b, 0.0, 1.0);
+    ch.Push(titled, b, 1.0, 2.0);
+    ch.SetTitle(titled, "AAPL", "last 90 days");
+    ch.Layout(titled);
+    Assert(ch.PaneAt(titled, 0).Plot.Y > plainY);
+    let texts: string = TextOf(titled);
+    Assert(texts.IndexOf("AAPL") >= 0);
+    Assert(texts.IndexOf("last 90 days") >= 0);
+}
+
+@Test
+fn AxisNamesAreDrawn() {
+    let c = ch.NewChart(800.0, 400.0);
+    let si: int32 = ch.LineSeries(c, "p", 0);
+    ch.Push(c, si, 0.0, 1.0);
+    ch.Push(c, si, 1.0, 2.0);
+    ch.SetAxisName(c, "session", "price");
+    ch.Layout(c);
+    let texts: string = TextOf(c);
+    Assert(texts.IndexOf("session") >= 0);
+    Assert(texts.IndexOf("price") >= 0);
+}
+
+@Test
+fn TooltipBoxAppearsOnHover() {
+    let c = ch.NewChart(800.0, 400.0);
+    let a: int32 = ch.LineSeries(c, "price", 0);
+    ch.Push(c, a, 0.0, 10.0);
+    ch.Push(c, a, 1.0, 20.0);
+    ch.Push(c, a, 2.0, 30.0);
+    ch.Layout(c);
+    let before: int32 = CountKind(c, ch.SHAPE_RECT);
+    ch.Hover(c, 400.0, 200.0);
+    ch.Layout(c);
+    let after: int32 = CountKind(c, ch.SHAPE_RECT);
+    Assert(after > before); // tooltip bg + crosshair
+    let texts: string = TextOf(c);
+    Assert(texts.IndexOf("price") >= 0);
+    ch.ClearHover(c);
+    ch.Layout(c);
+    Assert(CountKind(c, ch.SHAPE_RECT) == before);
+}
+
+@Test
+fn LegendWrapsToMoreRows() {
+    let few = ch.NewChart(400.0, 400.0);
+    var i: int32 = 0;
+    while (i < 2) {
+        let si: int32 = ch.LineSeries(few, "s", 0);
+        ch.Push(few, si, 0.0, 1.0);
+        ch.Push(few, si, 1.0, 2.0);
+        i += 1;
+    }
+    ch.SetLegend(few, true);
+    ch.Layout(few);
+    let fewY: float64 = ch.PaneAt(few, 0).Plot.Y;
+
+    let many = ch.NewChart(400.0, 400.0);
+    var j: int32 = 0;
+    while (j < 12) {
+        let si2: int32 = ch.LineSeries(many, "seriesname", 0);
+        ch.Push(many, si2, 0.0, 1.0);
+        ch.Push(many, si2, 1.0, 2.0);
+        j += 1;
+    }
+    ch.SetLegend(many, true);
+    ch.Layout(many);
+    Assert(ch.PaneAt(many, 0).Plot.Y > fewY);
+}

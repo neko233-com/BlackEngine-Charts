@@ -145,7 +145,7 @@ Colours are `0xAARRGGBB` in `int64` (int32 overflows on the high byte).
 ## Tests
 
 ```bash
-wang test          # 116 tests: scales, LTTB, geometry, zoom, tooltip, labels,
+wang test          # 120 tests: scales, LTTB, geometry, zoom, tooltip, labels,
                    # animation, SVG export, panes, dual axis, LOD, themes, resources
 wang check src/Lib.wang
 ```
@@ -213,6 +213,22 @@ Draws a horseshoe track (240 degrees by default), tick dots, a value arc that
 sweeps with `Progress`, and a big readout + series name inside. Values are
 clamped into `[min, max]`; geometry auto-fits the viewport.
 
+## Title, axis names, tooltip box
+
+```wang
+ch.SetTitle(chart, "AAPL · 1D", "hover to inspect");
+ch.SetAxisName(chart, "session", "USD");
+ch.Hover(chart, px, py);   // renders a tooltip box + crosshair at that column
+ch.ClearHover(chart);
+```
+
+The tooltip is a rendered shape box, not engine UI: `Hover()` stores the pointer,
+the next `Layout()` emits a background rect, one line per visible cartesian
+series (`name  value`) and a vertical crosshair. It flips to the left of the
+cursor near the right edge and stays inside the viewport. The legend now wraps to
+up to 4 rows and the plot shrinks accordingly, so a 12-series chart no longer
+runs its legend off the edge.
+
 ## SVG export
 
 `src/Svg.wang` → `ToSvg(chart) -> string` turns the shape stream into a
@@ -227,7 +243,11 @@ wang run tools/Samples.wang     # writes samples/*.svg + samples/index.html
 
 ## Status
 
-0.6.0 (this commit): smooth (Catmull-Rom) lines, area fill, stacked bars and a
+0.7.0 (this commit): title/subtitle, axis names, a rendered tooltip box with
+crosshair, and a wrapping legend — the last pieces of the XCharts Pro surface the
+finance-teaching app needs.
+
+0.6.0: smooth (Catmull-Rom) lines, area fill, stacked bars and a
 gauge chart with animated sweep — closing out the XCharts Pro feature list this
 library targets for the finance-teaching app.
 

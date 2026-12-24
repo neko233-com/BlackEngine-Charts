@@ -11,6 +11,7 @@ fn main() {
     Write("samples/area_smooth.svg", AreaSmooth());
     Write("samples/stacked_bars.svg", StackedBars());
     Write("samples/gauge.svg", Gauge());
+    Write("samples/tooltip_title.svg", TooltipTitle());
     AnimFrames();
     Write("samples/index.html", Index());
     Io.Println("samples written: kline_volume, macd_dual_axis, pie_donut, radar, area_smooth, stacked_bars, gauge, anim_t0/40/100, index.html");
@@ -164,6 +165,26 @@ fn Gauge() -> string {
     return svg.ToSvg(c);
 }
 
+fn TooltipTitle() -> string {
+    let c = ch.NewChart(900.0, 460.0);
+    ch.SetTitle(c, "AAPL  ·  1D", "hover to inspect · BlackEngine-Charts");
+    ch.SetAxisName(c, "session", "USD");
+    ch.SetLegend(c, true);
+    let price: int32 = ch.LineSeries(c, "close", 0xFF4C9AFF);
+    let ma: int32 = ch.LineSeries(c, "ma20", 0xFFFFB020);
+    ch.SetSmooth(c, price, 0.8);
+    var i: int32 = 0;
+    while (i < 40) {
+        let t: float64 = i as float64;
+        ch.Push(c, price, t, 180.0 + Math.Sin(t * 0.3) * 6.0 + t * 0.15);
+        ch.Push(c, ma, t, 182.0 + Math.Sin(t * 0.3 - 0.4) * 4.0 + t * 0.15);
+        i += 1;
+    }
+    ch.Hover(c, 470.0, 250.0);
+    ch.Layout(c);
+    return svg.ToSvg(c);
+}
+
 fn AnimFrames() {
     let c = ch.NewChart(640.0, 360.0);
     let price: int32 = ch.CandleSeries(c, "price", 0);
@@ -195,6 +216,7 @@ fn Index() -> string {
     names.Push("area_smooth");
     names.Push("stacked_bars");
     names.Push("gauge");
+    names.Push("tooltip_title");
     names.Push("anim_t0");
     names.Push("anim_t40");
     names.Push("anim_t100");

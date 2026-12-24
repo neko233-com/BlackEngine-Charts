@@ -1,6 +1,6 @@
 {
   "name": "blackengine-charts",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "kind": "engine-library",
   "entry": "src/Lib.wang",
   "namespace": "Charts.Runtime",
@@ -47,7 +47,11 @@
     "smooth-line",
     "area-fill",
     "stacked-bars",
-    "gauge-arc"
+    "gauge-arc",
+    "chart-title",
+    "axis-names",
+    "tooltip-box",
+    "legend-wrapping"
   ],
   "pending": []
 }

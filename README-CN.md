@@ -122,7 +122,7 @@ if (tip.Ok) { /* tip.Index / tip.X / tip.Y / tip.Value / tip.Label */ }
 | --- | --- | --- |
 | `SHAPE_RECT` | 网格线、柱体、K 线影线/实体、散点 | `X Y W H Color` |
 | `SHAPE_POLYLINE` | 折线系列、轴框 | `Pts`（x,y 成对）、`Width`、`Color` |
-| `SHAPE_TEXT` | Y 刻度文字、X 标签、图例、标线 | `X Y Text FontSize Color` |
+| `SHAPE_TEXT` | Y 刻度文字、X 标签、图例、标线 | `X Y Text FontSize Color Align`（Align：0 左 / 1 中 / 2 右） |
 | `SHAPE_POLYGON` | 饼图扇区、雷达面（填充，闭合） | `Pts`（x,y 成对）、`Color` |
 
 颜色统一 `0xAARRGGBB`，用 `int64` 存（`int32` 高位溢出）。
@@ -130,19 +130,61 @@ if (tip.Ok) { /* tip.Index / tip.X / tip.Y / tip.Value / tip.Label */ }
 ## 测试
 
 ```bash
-wang test          # 86 个用例：刻度、LTTB、几何、缩放、tooltip、主题、资源
+wang test          # 108 个用例：刻度、LTTB、几何、缩放、tooltip、标签、
+                   # 动画、SVG 导出、多子图、双轴、LOD、主题、资源
 wang check src/Lib.wang
+```
+
+## 动画
+
+XCharts 式缓动入场，库内不起定时器，由宿主帧循环驱动：
+
+```wang
+ch.SetAnimation(chart, 600);      // 装填，进度从 0 开始
+ch.Advance(chart, dtMs);         // 每帧调用
+ch.Layout(chart);                // 重新产出 Shape 流
+ch.FinishAnimation(chart);       // 直接跳到终帧（如中途换数据）
+```
+
+`AnimationProgress()` 返回**缓动后**的值（`EaseOutCubic`，`[0,1]`），`Progress`
+驱动全部发射器，所以每类系列各自动得有理：折线/柱状/K 线/散点是渐进显露，饼图
+按角度扫开，雷达从中心向外扩张。没调 `SetAnimation()` 的图是静态的，`Progress` 恒为 1。
+
+## 条目标签（饼图扇区 / 雷达轴名）
+
+```wang
+ch.SetSerieLabel(chart, pieSerie, 0, "AAPL");   // 单条
+ch.SetSerieLabels(chart, radarSerie, axes);     // 整组
+```
+
+饼图有标签时，图例显示扇区名而不是系列名；雷达有标签时，名字画在外圈顶点上。
+
+## 饼图 / 雷达 tooltip
+
+`PieTipAt(px,py,serie)` 在环内做角度命中，返回 `Ok/Index/Value/Label`（百分比）；
+`RadarTipAt(px,py,serie)` 取夹角最近的轴（半径 15% 内有效）。
+
+## SVG 导出
+
+`src/Svg.wang` 的 `ToSvg(chart) -> string` 把 Shape 流写成独立 `.svg`（rect /
+polyline / polygon / text，带 `fill-opacity` 与 `text-anchor`）。不碰 GPU、不需要
+字体图集，适合文档、CI 比对和肉眼验收：
+
+```bash
+wang run tools/Samples.wang     # 产出 samples/*.svg 与 samples/index.html
 ```
 
 ## 现状
 
-0.4.0（本次提交）：子图内第二右轴 + 像素级自动 LOD 聚合，在 0.3.0 的多子图
-（每子图独立刻度、共用 X 窗口）、0.2.0 的
-饼图 + 环形图、雷达图、图例、标线，以及 M1 的折线 / 柱状 / K 线 / 散点、
-nice 刻度、类目 X 轴、LTTB 抽稀、dataZoom + pan + 锚点缩放、tooltip 命中、
-深/浅主题、资源清单校验之上。
+0.5.0（本次提交）：动画状态机 + 全系列缓动入场、饼图/雷达 tooltip、条目标签、
+文字对齐、右轴动态留白、SVG 导出适配器与可跑样例画廊，在 0.4.0 的第二右轴 +
+自动 LOD、0.3.0 的多子图、0.2.0 的饼图/环形图 + 雷达 + 图例 + 标线，以及 M1 的
+折线 / 柱状 / K 线 / 散点、nice 刻度、类目 X 轴、LTTB 抽稀、dataZoom + pan +
+锚点缩放、tooltip 命中、深/浅主题、资源清单校验之上。
 
-未做：动画、饼图与雷达的 tooltip。见 `src/resources/manifest.json` 的 `pending`。
+`src/resources/manifest.json` 的 `pending` 已清空。
+
+未做：原生 Canvas2D / BlackEngine 渲染绑定（Shape 流是契约，SVG 是当前的落地验证）。
 
 ## 实测性能
 
@@ -153,7 +195,7 @@ nice 刻度、类目 X 轴、LTTB 抽稀、dataZoom + pan + 锚点缩放、toolt
 | 4 万根 K 线，1280×720，LOD 开 | 2,422 | 1 ms |
 | 同上，LOD 关 | 80,018 | 6 ms |
 | 4 万 K 线 + 4 万成交量柱，双子图 | 42,434 | 12 ms |
-| 2 千 K 线 + 百分比带，双轴双子图，连做 200 次 Layout | 4,042 | 76 ms（每次 380 us） |
+| 2 千 K 线 + 百分比带，双轴双子图，连做 200 次 Layout | 3,958 | 78 ms（每次 390 us） |
 | LTTB 50 万点 → 2 千点 | — | 5 ms |
 
 `wang run bench/Bench.wang`（解释器）在同样场景慢 25~40 倍，上线请用 AOT。

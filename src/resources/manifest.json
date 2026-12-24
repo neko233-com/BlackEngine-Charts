@@ -1,6 +1,6 @@
 {
   "name": "blackengine-charts",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "kind": "engine-library",
   "entry": "src/Lib.wang",
   "namespace": "Charts.Runtime",
@@ -32,10 +32,17 @@
     "shared-x-window",
     "per-pane-nice-scale",
     "secondary-right-axis",
-    "auto-lod-aggregation"
+    "auto-lod-aggregation",
+    "animation-state-machine",
+    "ease-out-cubic",
+    "progressive-reveal",
+    "pie-sweep-animation",
+    "radar-expand-animation",
+    "tooltip-pie-radar",
+    "item-labels",
+    "svg-export",
+    "text-alignment",
+    "dynamic-right-gutter"
   ],
-  "pending": [
-    "animation",
-    "tooltip-pie-radar"
-  ]
+  "pending": []
 }

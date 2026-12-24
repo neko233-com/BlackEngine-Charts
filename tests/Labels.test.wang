@@ -1,0 +1,148 @@
+// 0.5.0 : item labels (pie sectors / radar axes), tooltips, text alignment.
+import "../src/Lib.wang" as ch;
+
+fn Near(a: float64, b: float64, eps: float64) -> bool {
+    var d: float64 = a - b;
+    if (d < 0.0) { d = -d; }
+    return d <= eps;
+}
+
+fn Pie() -> ch.Chart {
+    let c = ch.NewChart(400.0, 400.0);
+    ch.SetLegend(c, true);
+    ch.SetPie(c, 0.0, -1.5707963267948966);
+    let si: int32 = ch.PieSeries(c, "sectors", 0);
+    ch.SetSerieLabel(c, si, 0, "AAPL");
+    ch.SetSerieLabel(c, si, 1, "MSFT");
+    ch.Push(c, si, 0.0, 6.0);
+    ch.Push(c, si, 1.0, 4.0);
+    ch.Layout(c);
+    return c;
+}
+
+fn Radar() -> ch.Chart {
+    let c = ch.NewChart(400.0, 400.0);
+    let si: int32 = ch.RadarSeries(c, "hero", 0);
+    let names: List<string> = List.New();
+    names.Push("ATK");
+    names.Push("DEF");
+    names.Push("SPD");
+    ch.SetSerieLabels(c, si, names);
+    ch.Push(c, si, 0.0, 3.0);
+    ch.Push(c, si, 1.0, 5.0);
+    ch.Push(c, si, 2.0, 4.0);
+    ch.Layout(c);
+    return c;
+}
+
+fn TextShapes(c: ch.Chart) -> List<string> {
+    let out: List<string> = List.New();
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Kind == ch.SHAPE_TEXT) { out.Push(s.Text); }
+        i += 1;
+    }
+    return out;
+}
+
+fn Has(items: List<string>, want: string) -> bool {
+    var i: int32 = 0;
+    while (i < items.Len()) {
+        if (items.Get(i) == want) { return true; }
+        i += 1;
+    }
+    return false;
+}
+
+@Test
+fn TestLabelAccessors() {
+    let c = Pie();
+    Assert(ch.SerieLabelCount(c, 0) == 2); // two labels
+    Assert(ch.SerieLabelAt(c, 0, 0) == "AAPL"); // first label
+    Assert(ch.SerieLabelAt(c, 0, 9) == ""); // out of range is empty
+    Assert(ch.SerieLabelCount(c, 9) == 0); // bad serie is empty
+}
+
+@Test
+fn TestPieLegendUsesItemLabels() {
+    let texts: List<string> = TextShapes(Pie());
+    Assert(Has(texts, "AAPL")); // legend shows the sector name
+    Assert(Has(texts, "MSFT")); // legend shows the sector name
+    Assert(!Has(texts, "sectors")); // serie name is replaced by item names
+}
+
+@Test
+fn TestRadarAxisUsesItemLabels() {
+    let texts: List<string> = TextShapes(Radar());
+    Assert(Has(texts, "ATK")); // axis label
+    Assert(Has(texts, "SPD")); // axis label
+}
+
+@Test
+fn TestPieTipHitsSector() {
+    let c = Pie();
+    // radial layouts centre on the viewport; sector 0 starts at -90 deg and
+    // sweeps 60%, so a point right of top-centre is inside sector 0.
+    let hit: ch.Tip = ch.PieTipAt(c, 220.0, 170.0, 0);
+    Assert(hit.Ok); // tip active
+    Assert(hit.Index == 0); // sector 0
+    Assert(Near(hit.Value, 6.0, 1e-9)); // value carried
+    let outside: ch.Tip = ch.PieTipAt(c, 600.0, 200.0, 0);
+    Assert(!outside.Ok); // outside the ring
+}
+
+@Test
+fn TestRadarTipHitsAxis() {
+    let c = Radar();
+    let top: ch.Tip = ch.RadarTipAt(c, 200.0, 45.0, 0);
+    Assert(top.Ok); // tip active near axis 0
+    Assert(top.Index == 0); // axis 0
+    let miss: ch.Tip = ch.RadarTipAt(c, -50.0, -50.0, 0);
+    Assert(!miss.Ok); // outside the wheel
+}
+
+@Test
+fn TestXLabelsAreCentered() {
+    let c = ch.NewChart(600.0, 300.0);
+    let si: int32 = ch.LineSeries(c, "p", 0);
+    var i: int32 = 0;
+    while (i < 10) {
+        ch.Push(c, si, i as float64, i as float64);
+        i += 1;
+    }
+    ch.Layout(c);
+    var centered: int32 = 0;
+    var i2: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i2 < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i2);
+        if (s.Kind == ch.SHAPE_TEXT && s.Align == 1) { centered += 1; }
+        i2 += 1;
+    }
+    Assert(centered > 0); // x tick labels are middle-anchored
+}
+
+@Test
+fn TestRightGutterReservesRoom() {
+    let plain = ch.NewChart(800.0, 400.0);
+    let a: int32 = ch.LineSeries(plain, "a", 0);
+    ch.Push(plain, a, 0.0, 1.0);
+    ch.Push(plain, a, 1.0, 2.0);
+    ch.Layout(plain);
+    let plainW: float64 = ch.PaneAt(plain, 0).Plot.W;
+
+    let dual = ch.NewChart(800.0, 400.0);
+    let b: int32 = ch.LineSeries(dual, "a", 0);
+    let d: int32 = ch.LineSeries(dual, "b", 0);
+    ch.SetSerieAxis(dual, d, 1);
+    ch.Push(dual, b, 0.0, 1.0);
+    ch.Push(dual, b, 1.0, 2.0);
+    ch.Push(dual, d, 0.0, 10.0);
+    ch.Push(dual, d, 1.0, 20.0);
+    ch.Layout(dual);
+    let dualW: float64 = ch.PaneAt(dual, 0).Plot.W;
+    Assert(dualW < plainW); // right axis column shrinks the plot
+    Assert(plainW - dualW > 20.0); // room for the labels
+}

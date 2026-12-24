@@ -160,7 +160,7 @@ fn RadarDrawsRingsSpokesAndPolygon() {
     let c = RadarOf(5);
     ch.Layout(c);
     AssertEq(CountKind(c, ch.SHAPE_POLYGON), 1);
-    AssertEq(CountKind(c, ch.SHAPE_POLYLINE), 4 + 5);
+    AssertEq(CountKind(c, ch.SHAPE_POLYLINE), 4 + 5 + 1);
     AssertEq(CountKind(c, ch.SHAPE_TEXT), 5);
 }
 
@@ -213,7 +213,7 @@ fn RadarRingCountIsConfigurable() {
     let c = RadarOf(4);
     ch.SetRadarRings(c, 2);
     ch.Layout(c);
-    AssertEq(CountKind(c, ch.SHAPE_POLYLINE), 2 + 4);
+    AssertEq(CountKind(c, ch.SHAPE_POLYLINE), 2 + 4 + 1);
     ch.SetRadarRings(c, 99);
     AssertEq(c.RadarRings, 8);
 }

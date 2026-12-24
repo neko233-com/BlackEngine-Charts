@@ -1,0 +1,84 @@
+// 0.5.0 : SVG export adapter.
+import "../src/Lib.wang" as ch;
+import "../src/Svg.wang" as svg;
+
+fn Chart() -> ch.Chart {
+    let c = ch.NewChart(640.0, 360.0);
+    ch.SetLegend(c, true);
+    let k: int32 = ch.CandleSeries(c, "price", 0);
+    let l: int32 = ch.LineSeries(c, "ma", 0xFFFFB020);
+    var i: int32 = 0;
+    while (i < 24) {
+        let base: float64 = 100.0 + (i % 5) as float64;
+        ch.PushCandle(c, k, base, base + 1.0, base - 1.0, base + 0.4);
+        ch.Push(c, l, i as float64, base + 0.5);
+        i += 1;
+    }
+    ch.Layout(c);
+    return c;
+}
+
+fn Contains(hay: string, needle: string) -> bool {
+    return hay.IndexOf(needle) >= 0;
+}
+
+@Test
+fn TestSvgHeader() {
+    let s: string = svg.ToSvg(Chart());
+    Assert(Contains(s, "<svg")); // svg root
+    Assert(Contains(s, "viewBox=\"0 0 640.00 360.00\"")); // viewbox matches the viewport
+    Assert(Contains(s, "</svg>")); // closed document
+}
+
+@Test
+fn TestSvgEmitsEveryShapeKind() {
+    let s: string = svg.ToSvg(Chart());
+    Assert(Contains(s, "<rect")); // rects (bars / grid / candles)
+    Assert(Contains(s, "<polyline")); // polylines (lines / wicks)
+    Assert(Contains(s, "<text")); // text (labels)
+}
+
+@Test
+fn TestSvgCandleColors() {
+    let s: string = svg.ToSvg(Chart());
+    Assert(Contains(s, "#f97066") || Contains(s, "#32d583")); // candle palette reached the file
+}
+
+@Test
+fn TestSvgPolygonForPie() {
+    let c = ch.NewChart(400.0, 400.0);
+    ch.SetPie(c, 0.3, 0.0);
+    let si: int32 = ch.PieSeries(c, "s", 0);
+    ch.Push(c, si, 0.0, 1.0);
+    ch.Push(c, si, 1.0, 1.0);
+    ch.Push(c, si, 2.0, 1.0);
+    ch.Layout(c);
+    let s: string = svg.ToSvg(c);
+    Assert(Contains(s, "<polygon")); // wedges are polygons
+}
+
+@Test
+fn TestSvgEscapesText() {
+    let c = ch.NewChart(400.0, 300.0);
+    ch.SetLegend(c, true);
+    let si: int32 = ch.LineSeries(c, "a&b<c", 0);
+    ch.Push(c, si, 0.0, 1.0);
+    ch.Push(c, si, 1.0, 2.0);
+    ch.Layout(c);
+    let s: string = svg.ToSvg(c);
+    Assert(Contains(s, "a&amp;b&lt;c")); // xml entities escaped
+    Assert(!Contains(s, "<c")); // no raw angle bracket leaked
+}
+
+@Test
+fn TestSvgTextAnchor() {
+    let s: string = svg.ToSvg(Chart());
+    Assert(Contains(s, "text-anchor=\"middle\"")); // axis ticks are centred
+}
+
+@Test
+fn TestSvgIsDeterministic() {
+    let a: string = svg.ToSvg(Chart());
+    let b: string = svg.ToSvg(Chart());
+    Assert(a == b); // same input, same bytes
+}

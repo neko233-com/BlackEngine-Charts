@@ -73,8 +73,8 @@ fn AddPaneSplitsHeightByRatio() {
     let top: ch.Pane = ch.PaneAt(c, 0);
     let bottom: ch.Pane = ch.PaneAt(c, 1);
     Assert(Near(top.Plot.H, bottom.Plot.H * 2.0, 1.5));
-    Assert(Near(bottom.Plot.Y, top.Plot.Y + top.Plot.H + 6.0, 1e-9));
-    Assert(Near(top.Plot.H + bottom.Plot.H + 6.0, c.Plot.H, 1.5));
+    Assert(Near(bottom.Plot.Y, top.Plot.Y + top.Plot.H + 12.0, 1e-9));
+    Assert(Near(top.Plot.H + bottom.Plot.H + 12.0, c.Plot.H, 1.5));
 }
 
 @Test

@@ -41,6 +41,7 @@ pub let LEGEND_PITCH: float64 = 96.0;
 let GUTTER_LEFT: float64 = 58.0;
 let GUTTER_TOP: float64 = 12.0;
 let GUTTER_RIGHT: float64 = 12.0;
+let GUTTER_RIGHT_AXIS: float64 = 54.0;
 let GUTTER_BOTTOM: float64 = 26.0;
 let MIN_SPAN: float64 = 0.02;
 
@@ -109,6 +110,7 @@ pub class Serie {
     Close: List<float64>;
     BarRatio: float64;
     Hidden: bool;
+    Labels: List<string>;
 }
 
 pub class Shape {
@@ -120,6 +122,7 @@ pub class Shape {
     H: float64;
     Width: float64;
     FontSize: float64;
+    Align: int32;
     Text: string;
     Pts: List<float64>;
 }
@@ -173,6 +176,12 @@ pub fn SerieColor(ch: Chart, si: int32) -> int64 {
 }
 
 // ---------------- Charts.Runtime.Util : numbers ----------------
+
+pub fn EaseOutCubic(t: float64) -> float64 {
+    var x: float64 = ClampF(t, 0.0, 1.0);
+    let inv: float64 = 1.0 - x;
+    return 1.0 - inv * inv * inv;
+}
 
 pub fn ClampF(v: float64, lo: float64, hi: float64) -> float64 {
     if (hi < lo) { return v; }
@@ -353,7 +362,7 @@ fn CopyColors(src: List<int64>) -> List<int64> {
 fn NewShape(kind: int64, color: int64) -> Shape {
     return new Shape {
         Kind: kind, Color: color, X: 0.0, Y: 0.0, W: 0.0, H: 0.0,
-        Width: 1.0, FontSize: 11.0, Text: "", Pts: List.New()
+        Width: 1.0, FontSize: 11.0, Align: 0, Text: "", Pts: List.New()
     };
 }
 
@@ -380,17 +389,40 @@ class Chart {
     MarkYs: List<float64>;
     Panes: List<Pane>;
     Lod: bool;
+    AnimMs: int32;
+    AnimElapsed: int32;
+    AnimOn: bool;
+    Progress: float64;
 
     fn AddSerie(kind: int64, name: string, color: int64) -> int32 {
         let s: Serie = new Serie {
             Kind: kind, Name: name, Color: color, Width: 2.0,
             Xs: List.New(), Ys: List.New(),
             Open: List.New(), High: List.New(), Low: List.New(), Close: List.New(),
-            BarRatio: 0.6, Hidden: false, Pane: 0, Axis: 0
+            BarRatio: 0.6, Hidden: false, Pane: 0, Axis: 0, Labels: List.New()
         };
         self.Series.Push(s);
         self.Dirty = true;
         return self.Series.Len() - 1;
+    }
+
+    fn HasAnyAxis1() -> bool {
+        var si: int32 = 0;
+        while (si < self.Series.Len()) {
+            let s: Serie = self.Series.Get(si);
+            if (!s.Hidden && s.Axis == 1) { return true; }
+            si += 1;
+        }
+        return false;
+    }
+
+    fn SetSerieLabelAt(si: int32, idx: int32, text: string) {
+        if (si < 0 || si >= self.Series.Len()) { return; }
+        if (idx < 0) { return; }
+        let s: Serie = self.Series.Get(si);
+        while (s.Labels.Len() <= idx) { s.Labels.Push(""); }
+        s.Labels.Set(idx, text);
+        self.Dirty = true;
     }
 
     fn PushPoint(si: int32, x: float64, y: float64) -> bool {
@@ -520,6 +552,44 @@ class Chart {
         self.Dirty = true;
     }
 
+    // ---------------- Charts.Runtime.Component : animation ----------------
+
+    fn ApplyAnimation(ms: int32) {
+        var d: int32 = ms;
+        if (d < 0) { d = 0; }
+        if (d > 8000) { d = 8000; }
+        self.AnimMs = d;
+        self.AnimElapsed = 0;
+        self.AnimOn = d > 0;
+        self.Progress = 1.0;
+        if (self.AnimOn) { self.Progress = 0.0; }
+        self.Dirty = true;
+    }
+
+    fn AdvanceAnim(dtMs: int32) {
+        if (!self.AnimOn) { return; }
+        var dt: int32 = dtMs;
+        if (dt < 0) { dt = 0; }
+        self.AnimElapsed = self.AnimElapsed + dt;
+        if (self.AnimElapsed >= self.AnimMs) {
+            self.AnimElapsed = self.AnimMs;
+            self.AnimOn = false;
+        }
+        if (self.AnimMs <= 0) {
+            self.Progress = 1.0;
+        } else {
+            self.Progress = EaseOutCubic((self.AnimElapsed as float64) / (self.AnimMs as float64));
+        }
+        self.Dirty = true;
+    }
+
+    fn FinishAnim() {
+        self.AnimOn = false;
+        self.AnimElapsed = self.AnimMs;
+        self.Progress = 1.0;
+        self.Dirty = true;
+    }
+
     fn ApplyLod(on: bool) {
         self.Lod = on;
         self.Dirty = true;
@@ -600,7 +670,9 @@ class Chart {
 
     fn CalcPlot() -> Rect {
         let pad: float64 = self.Style.Padding;
-        var w: float64 = self.Vp.W - pad - pad - GUTTER_LEFT - GUTTER_RIGHT;
+        var right: float64 = GUTTER_RIGHT;
+        if (self.HasAnyAxis1()) { right = GUTTER_RIGHT_AXIS; }
+        var w: float64 = self.Vp.W - pad - pad - GUTTER_LEFT - right;
         var h: float64 = self.Vp.H - pad - pad - GUTTER_TOP - GUTTER_BOTTOM;
         if (self.ShowLegend) { h = h - 18.0; }
         if (w < 1.0) { w = 1.0; }
@@ -717,7 +789,8 @@ class Chart {
             let t: Shape = NewShape(SHAPE_TEXT, self.Style.Text);
             t.Text = ToString(idx);
             t.FontSize = self.Style.FontSize;
-            t.X = BandToX(self, idx) - 18.0;
+            t.X = BandToX(self, idx);
+            t.Align = 1;
             t.Y = self.Plot.Y + self.Plot.H + 6.0;
             t.W = 36.0;
             self.Shapes.Push(t);
@@ -791,8 +864,16 @@ class Chart {
             return;
         }
         let pts: List<float64> = List.New();
+        var stop: int32 = self.VisEnd;
+        if (self.Progress < 1.0) {
+            let vis: float64 = (self.VisEnd - self.VisStart + 1) as float64;
+            var shown: int32 = Math.Ceil(vis * self.Progress) as int32;
+            if (shown < 1) { shown = 1; }
+            stop = self.VisStart + shown - 1;
+            if (stop > self.VisEnd) { stop = self.VisEnd; }
+        }
         var i: int32 = self.VisStart;
-        while (i <= self.VisEnd && i < s.Ys.Len()) {
+        while (i <= stop && i < s.Ys.Len()) {
             pts.Push(self.Plot.X + ((i - self.VisStart) as float64 + 0.5) * bw);
             pts.Push(ValueToY(self, s.Ys.Get(i)));
             i += 1;
@@ -817,6 +898,11 @@ class Chart {
             var h: float64 = zeroY - y;
             if (h < 0.0) { top = zeroY; h = -h; }
             if (h < 1.0) { h = 1.0; }
+            if (self.Progress < 1.0) {
+                h = h * self.Progress;
+                if (y > zeroY) { top = zeroY - h; } else { top = zeroY; }
+                if (h < 1.0) { h = 1.0; }
+            }
             let sh: Shape = NewShape(SHAPE_RECT, color);
             sh.X = cx - w * 0.5;
             sh.Y = top;
@@ -911,10 +997,17 @@ class Chart {
             let cx: float64 = self.Plot.X + ((i - self.VisStart) as float64 + 0.5) * bw;
             var w: float64 = bw * s.BarRatio;
             if (w < 2.0) { w = 2.0; }
-            let o: float64 = s.Open.Get(i);
-            let c: float64 = s.Close.Get(i);
-            let hi: float64 = s.High.Get(i);
-            let lo: float64 = s.Low.Get(i);
+            var o: float64 = s.Open.Get(i);
+            var c: float64 = s.Close.Get(i);
+            var hi: float64 = s.High.Get(i);
+            var lo: float64 = s.Low.Get(i);
+            if (self.Progress < 1.0) {
+                let t: float64 = self.Progress;
+                let base: float64 = c;
+                o = base + (o - base) * t;
+                hi = base + (hi - base) * t;
+                lo = base + (lo - base) * t;
+            }
             var color: int64 = CANDLE_DOWN;
             if (c >= o) { color = CANDLE_UP; }
             let wickTop: float64 = ValueToY(self, hi);
@@ -981,6 +1074,27 @@ class Chart {
         var si: int32 = 0;
         while (si < self.Series.Len()) {
             let s: Serie = self.Series.Get(si);
+            if (!s.Hidden && s.Kind == CHART_PIE && s.Labels.Len() > 0 && s.Ys.Len() > 0) {
+                var li: int32 = 0;
+                while (li < s.Labels.Len() && x + LEGEND_PITCH * 0.5 < self.Vp.X + self.Vp.W) {
+                    let sw: Shape = NewShape(SHAPE_RECT, self.SliceColor(si, li));
+                    sw.X = x;
+                    sw.Y = y + 3.0;
+                    sw.W = 9.0;
+                    sw.H = 9.0;
+                    self.Shapes.Push(sw);
+                    let lt: Shape = NewShape(SHAPE_TEXT, self.Style.Text);
+                    lt.X = x + 13.0;
+                    lt.Y = y;
+                    lt.FontSize = self.Style.FontSize;
+                    lt.Text = s.Labels.Get(li);
+                    self.Shapes.Push(lt);
+                    x = x + LEGEND_PITCH;
+                    li += 1;
+                }
+                si += 1;
+                continue;
+            }
             if (!s.Hidden && x + LEGEND_PITCH * 0.5 < self.Vp.X + self.Vp.W) {
                 let sw: Shape = NewShape(SHAPE_RECT, SerieColor(self, si));
                 sw.X = x;
@@ -1104,12 +1218,16 @@ class Chart {
                 }
                 if (total > 0.0) {
                     var angle: float64 = self.PieStart;
+                    let limit: float64 = self.PieStart + 6.283185307179586 * self.Progress;
                     var i: int32 = 0;
                     while (i < s.Ys.Len()) {
                         let v: float64 = s.Ys.Get(i);
                         if (v > 0.0) {
-                            let sweep: float64 = v / total * 6.283185307179586;
-                            self.EmitWedge(cx, cy, r, inner, angle, sweep, self.SliceColor(si, i));
+                            var sweep: float64 = v / total * 6.283185307179586;
+                            if (angle + sweep > limit) { sweep = limit - angle; }
+                            if (sweep > 0.0) {
+                                self.EmitWedge(cx, cy, r, inner, angle, sweep, self.SliceColor(si, i));
+                            }
                             angle = angle + sweep;
                         }
                         i += 1;
@@ -1180,6 +1298,8 @@ class Chart {
         r = r * 0.5 - 26.0;
         if (r < 6.0) { return; }
         let max: float64 = self.RadarMax();
+        r = r * self.Progress;
+        if (r < 1.0) { return; }
         var ring: int32 = 1;
         while (ring <= self.RadarRings) {
             self.EmitRadarRing(cx, cy, r * (ring as float64) / (self.RadarRings as float64), axes);
@@ -1203,10 +1323,12 @@ class Chart {
                     spoke.Width = 1.0;
                     self.Shapes.Push(spoke);
                     let tx: Shape = NewShape(SHAPE_TEXT, self.Style.Text);
-                    tx.X = cx + Math.Cos(a) * (r + 6.0) - 12.0;
-                    tx.Y = cy + Math.Sin(a) * (r + 8.0) - 6.0;
+                    tx.X = cx + Math.Cos(a) * (r + 18.0);
+                    tx.Y = cy + Math.Sin(a) * (r + 12.0) - 6.0;
+                    tx.Align = 1;
                     tx.FontSize = self.Style.FontSize;
                     tx.Text = FormatNumber(s.Xs.Get(i), 0);
+                    if (i < s.Labels.Len()) { tx.Text = s.Labels.Get(i); }
                     self.Shapes.Push(tx);
                     i += 1;
                 }
@@ -1231,10 +1353,15 @@ class Chart {
                     poly.Push(cy + Math.Sin(a2) * rr);
                     i2 += 1;
                 }
-                let sh2: Shape = NewShape(SHAPE_POLYGON, SerieColor(self, si));
-                sh2.Pts = poly;
-                sh2.Width = 2.0;
-                self.Shapes.Push(sh2);
+                let base: int64 = SerieColor(self, si);
+                let fill: Shape = NewShape(SHAPE_POLYGON, 72 * 16777216 + base % 16777216);
+                fill.Pts = poly;
+                fill.Width = 0.0;
+                self.Shapes.Push(fill);
+                let outline: Shape = NewShape(SHAPE_POLYLINE, base);
+                outline.Pts = CopyFloats(fill.Pts);
+                outline.Width = 2.0;
+                self.Shapes.Push(outline);
             }
             si += 1;
         }
@@ -1246,6 +1373,7 @@ class Chart {
     }
 
     fn ComputeLayout() {
+        if (!self.AnimOn) { self.Progress = 1.0; }
         self.Shapes.Clear();
         if (self.HasRadial()) {
             self.Plot = self.CalcRadialPlot();
@@ -1268,7 +1396,7 @@ class Chart {
         if (fw <= 1.0 || fh <= 1.0) { return; }
         self.ResolveVisible(n);
         let sum: float64 = self.PaneRatioSum();
-        let gap: float64 = 6.0 * ((self.Panes.Len() - 1) as float64);
+        let gap: float64 = 12.0 * ((self.Panes.Len() - 1) as float64);
         var usable: float64 = fh - gap;
         if (usable < 8.0) { usable = 8.0; }
         var top: float64 = fy;
@@ -1311,7 +1439,7 @@ class Chart {
                 self.ScaleStep = leftStep;
             }
             self.EmitFrame();
-            top = top + ph + 6.0;
+            top = top + ph + 12.0;
             pi += 1;
         }
         // leave Plot describing the whole plot area, not the last pane
@@ -1343,7 +1471,11 @@ pub fn NewChart(w: float64, h: float64) -> Chart {
         ShowLegend: false,
         MarkYs: List.New(),
         Panes: OnePane(),
-        Lod: true
+        Lod: true,
+        AnimMs: 0,
+        AnimElapsed: 0,
+        AnimOn: false,
+        Progress: 1.0
     };
 }
 
@@ -1417,7 +1549,7 @@ pub fn ShapeAt(ch: Chart, i: int32) -> Shape {
     let src: Shape = ch.Shapes.Get(i);
     return new Shape {
         Kind: src.Kind, Color: src.Color, X: src.X, Y: src.Y, W: src.W, H: src.H,
-        Width: src.Width, FontSize: src.FontSize, Text: src.Text, Pts: CopyFloats(src.Pts)
+        Width: src.Width, FontSize: src.FontSize, Align: src.Align, Text: src.Text, Pts: CopyFloats(src.Pts)
     };
 }
 
@@ -1578,6 +1710,33 @@ pub fn SetLod(ch: Chart, on: bool) {
 
 // ---------------- Charts.Runtime.Axis : secondary (right) Y axis ----------------
 
+// ---------------- Charts.Runtime.Component : item labels (pie sectors, radar axes) ----------------
+
+pub fn SetSerieLabel(ch: Chart, si: int32, idx: int32, text: string) {
+    ch.SetSerieLabelAt(si, idx, text);
+}
+
+pub fn SetSerieLabels(ch: Chart, si: int32, names: List<string>) {
+    var i: int32 = 0;
+    while (i < names.Len()) {
+        ch.SetSerieLabelAt(si, i, names.Get(i));
+        i += 1;
+    }
+}
+
+pub fn SerieLabelCount(ch: Chart, si: int32) -> int32 {
+    if (si < 0 || si >= ch.Series.Len()) { return 0; }
+    let s: Serie = ch.Series.Get(si);
+    return s.Labels.Len();
+}
+
+pub fn SerieLabelAt(ch: Chart, si: int32, idx: int32) -> string {
+    if (si < 0 || si >= ch.Series.Len()) { return ""; }
+    let s: Serie = ch.Series.Get(si);
+    if (idx < 0 || idx >= s.Labels.Len()) { return ""; }
+    return s.Labels.Get(idx);
+}
+
 pub fn SetSerieAxis(ch: Chart, si: int32, axis: int32) {
     ch.AssignSerieAxis(si, axis);
 }
@@ -1598,4 +1757,97 @@ pub fn AxisValueToY(ch: Chart, pane: int32, axis: int32, v: float64) -> float64 
     let span: float64 = hi - lo;
     if (span <= 0.0) { return p.Plot.Y + p.Plot.H; }
     return p.Plot.Y + p.Plot.H - (v - lo) / span * p.Plot.H;
+}
+
+// ---------------- Charts.Runtime.Component : animation control ----------------
+
+pub fn SetAnimation(ch: Chart, durationMs: int32) {
+    ch.ApplyAnimation(durationMs);
+}
+
+pub fn Advance(ch: Chart, deltaMs: int32) {
+    ch.AdvanceAnim(deltaMs);
+}
+
+pub fn FinishAnimation(ch: Chart) {
+    ch.FinishAnim();
+}
+
+pub fn IsAnimating(ch: Chart) -> bool { return ch.AnimOn; }
+
+pub fn AnimationProgress(ch: Chart) -> float64 { return ch.Progress; }
+
+// ---------------- Charts.Runtime.Component : pie / radar hit test ----------------
+
+pub fn PieTipAt(ch: Chart, px: float64, py: float64, si: int32) -> Tip {
+    if (si < 0 || si >= ch.Series.Len()) { return EmptyTip(); }
+    let cx: float64 = ch.Plot.X + ch.Plot.W * 0.5;
+    let cy: float64 = ch.Plot.Y + ch.Plot.H * 0.5;
+    var r: float64 = ch.Plot.W;
+    if (ch.Plot.H < r) { r = ch.Plot.H; }
+    r = r * 0.5 - 8.0;
+    if (r < 4.0) { return EmptyTip(); }
+    let inner: float64 = r * ch.PieInner;
+    let dx: float64 = px - cx;
+    let dy: float64 = py - cy;
+    let dist: float64 = Math.Sqrt(dx * dx + dy * dy);
+    if (dist > r || dist < inner) { return EmptyTip(); }
+    var a: float64 = Math.Atan2(dy, dx) - ch.PieStart;
+    while (a < 0.0) { a = a + 6.283185307179586; }
+    while (a >= 6.283185307179586) { a = a - 6.283185307179586; }
+    let s: Serie = ch.Series.Get(si);
+    var total: float64 = 0.0;
+    var i: int32 = 0;
+    while (i < s.Ys.Len()) {
+        let v: float64 = s.Ys.Get(i);
+        if (v > 0.0) { total = total + v; }
+        i += 1;
+    }
+    if (total <= 0.0) { return EmptyTip(); }
+    var acc: float64 = 0.0;
+    var i2: int32 = 0;
+    while (i2 < s.Ys.Len()) {
+        let v2: float64 = s.Ys.Get(i2);
+        if (v2 > 0.0) {
+            let sweep: float64 = v2 / total * 6.283185307179586;
+            if (a < acc + sweep) {
+                return new Tip {
+                    Ok: true, Index: i2, X: px, Y: py, Value: v2,
+                    Label: FormatNumber(v2 / total * 100.0, 1) + "%"
+                };
+            }
+            acc = acc + sweep;
+        }
+        i2 += 1;
+    }
+    return EmptyTip();
+}
+
+pub fn RadarTipAt(ch: Chart, px: float64, py: float64, si: int32) -> Tip {
+    if (si < 0 || si >= ch.Series.Len()) { return EmptyTip(); }
+    let s: Serie = ch.Series.Get(si);
+    let axes: int32 = s.Ys.Len();
+    if (axes < 3) { return EmptyTip(); }
+    let cx: float64 = ch.Plot.X + ch.Plot.W * 0.5;
+    let cy: float64 = ch.Plot.Y + ch.Plot.H * 0.5;
+    var r: float64 = ch.Plot.W;
+    if (ch.Plot.H < r) { r = ch.Plot.H; }
+    r = r * 0.5 - 26.0;
+    if (r < 6.0) { return EmptyTip(); }
+    let dx: float64 = px - cx;
+    let dy: float64 = py - cy;
+    let dist: float64 = Math.Sqrt(dx * dx + dy * dy);
+    if (dist > r * 1.15) { return EmptyTip(); }
+    var a: float64 = Math.Atan2(dy, dx) + 1.5707963267948966;
+    while (a < 0.0) { a = a + 6.283185307179586; }
+    let step: float64 = 6.283185307179586 / (axes as float64);
+    var idx: int32 = Math.Round(a / step) as int32;
+    idx = idx % axes;
+    if (idx < 0) { idx = idx + axes; }
+    return new Tip {
+        Ok: true, Index: idx, X: cx + Math.Cos(-1.5707963267948966 + step * (idx as float64)) * dist,
+        Y: cy + Math.Sin(-1.5707963267948966 + step * (idx as float64)) * dist,
+        Value: s.Ys.Get(idx),
+        Label: FormatNumber(s.Xs.Get(idx), 0) + "=" + FormatNumber(s.Ys.Get(idx), 1)
+    };
 }

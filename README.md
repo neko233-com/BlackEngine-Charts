@@ -20,7 +20,8 @@ is mapped onto package + file layout:
 | `XCharts.Runtime` | `Charts.Runtime` | `src/Lib.wang` (package root, all public types) |
 | `XCharts.Runtime.Axis` | `Charts.Runtime.Axis` | `Axis`, `Scale`, `NiceScale()` |
 | `XCharts.Runtime.Serie` | `Charts.Runtime.Serie` | `Serie`, `LineSeries()` / `BarSeries()` / `CandleSeries()` / `ScatterSeries()` |
-| `XCharts.Runtime.Component` | `Charts.Runtime.Component` | zoom / pan / tooltip: `SetZoom()`, `ZoomAt()`, `Pan()`, `TipAt()` |
+| `XCharts.Runtime.Component` | `Charts.Runtime.Component` | zoom / pan / tooltip / labels / animation: `SetZoom()`, `ZoomAt()`, `Pan()`, `TipAt()`, `PieTipAt()`, `RadarTipAt()`, `SetSerieLabel()`, `SetAnimation()`, `Advance()` |
+| `XCharts.Runtime.Export` | `Charts.Runtime.Export` | SVG writer: `src/Svg.wang` → `ToSvg()` |
 | `XCharts.Runtime.Theme` | `Charts.Runtime.Theme` | `Theme`, `ThemeDark()`, `ThemeLight()`, `SetTheme()` |
 | `XCharts.Runtime.Util` | `Charts.Runtime.Util` | `NiceNum()`, `FormatNumber()`, `Decimate()`, `ClampF()`, `LerpF()` |
 | `XCharts.Runtime.Resource` | `Charts.Runtime.Resource` | `src/Resources.wang` (manifest + theme JSON validation, not runtime) |
@@ -136,7 +137,7 @@ no dependency on the host's number formatting.
 | --- | --- | --- |
 | `SHAPE_RECT` | grid, bar body, candle wick/body, scatter dot | `X Y W H Color` |
 | `SHAPE_POLYLINE` | line series, axis frame | `Pts` (x,y pairs), `Width`, `Color` |
-| `SHAPE_TEXT` | tick labels, axis labels, legend, markLine | `X Y Text FontSize Color` |
+| `SHAPE_TEXT` | tick labels, axis labels, legend, markLine | `X Y Text FontSize Color Align` (`Align`: 0 start / 1 middle / 2 end) |
 | `SHAPE_POLYGON` | pie wedge, radar area (filled, closed) | `Pts` (x,y pairs), `Color` |
 
 Colours are `0xAARRGGBB` in `int64` (int32 overflows on the high byte).
@@ -144,21 +145,71 @@ Colours are `0xAARRGGBB` in `int64` (int32 overflows on the high byte).
 ## Tests
 
 ```bash
-wang test          # 86 tests: scales, LTTB, geometry, zoom, tooltip, themes, resources
+wang test          # 108 tests: scales, LTTB, geometry, zoom, tooltip, labels,
+                   # animation, SVG export, panes, dual axis, LOD, themes, resources
 wang check src/Lib.wang
+```
+
+## Animation
+
+XCharts-style eased entrance, driver-friendly (no timer inside the library):
+
+```wang
+ch.SetAnimation(chart, 600);      // arm; progress starts at 0
+ch.Advance(chart, dtMs);         // call from your frame loop
+ch.Layout(chart);                // re-emit the shape stream
+if (ch.IsAnimating(chart)) { ... }
+ch.FinishAnimation(chart);       // jump to the end (e.g. data reload mid-anim)
+```
+
+`AnimationProgress()` returns the **eased** value (`EaseOutCubic`) in `[0,1]`;
+`Progress` drives every emitter, so each series type animates in its own idiom:
+line/bar/candle/scatter reveal progressively, pie sweeps its sectors, radar
+expands from the centre. A chart with no `SetAnimation()` call is static and
+`Progress` stays at 1.
+
+## Item labels (pie sectors / radar axes)
+
+```wang
+ch.SetSerieLabel(chart, pieSerie, 0, "AAPL");   // one item
+ch.SetSerieLabels(chart, radarSerie, axes);     // whole axis-name list
+ch.SerieLabelCount(chart, serie);
+ch.SerieLabelAt(chart, serie, index);
+```
+
+A pie with labels puts the sector names in the legend instead of the series
+name; a radar with labels prints them at the outer vertices.
+
+## Tooltips for pie / radar
+
+`PieTipAt(px,py,serie)` returns `Ok/Index/Value/Label` (percentage) after an
+angular hit test inside the ring; `RadarTipAt(px,py,serie)` picks the axis whose
+spoke is closest to the pointer (within 15% of the radius).
+
+## SVG export
+
+`src/Svg.wang` → `ToSvg(chart) -> string` turns the shape stream into a
+standalone `.svg` (rect / polyline / polygon / text with `fill-opacity` and
+`text-anchor`). No GPU, no font atlas — good for docs, CI diffing and eyeballing:
+
+```bash
+wang run tools/Samples.wang     # writes samples/*.svg + samples/index.html
 ```
 
 ## Status
 
-0.4.0 (this commit): secondary right Y axis per pane and automatic pixel-level
-LOD aggregation, on top of 0.3.0's multi-pane subplots (per-pane scales, shared X
-window), 0.2.0's pie + donut, radar, legend, markLine and M1's line /
-bar / candle / scatter, nice scales, categorical X, LTTB decimation, data zoom +
-pan + zoom-at-anchor, tooltip hit-testing, dark / light themes, manifest
-validation.
+0.5.0 (this commit): animation state machine + eased entrance for every series,
+pie/radar tooltips, per-item labels, text alignment, dynamic right-axis gutter,
+and an SVG export adapter with a runnable sample gallery — on top of 0.4.0's
+secondary right Y axis and automatic pixel-level LOD, 0.3.0's multi-pane
+subplots, 0.2.0's pie/donut + radar + legend + markLine, and M1's line / bar /
+candle / scatter, nice scales, categorical X, LTTB decimation, data zoom + pan +
+zoom-at-anchor, tooltip hit-testing, dark / light themes, manifest validation.
 
-Not yet: animation, tooltip for pie/radar. Tracked in
-`src/resources/manifest.json` → `pending`.
+`src/resources/manifest.json` → `pending` is now empty.
+
+Not yet: a native Canvas2D / BlackEngine renderer binding (the shape stream is
+the contract; SVG is today's proof of life).
 
 ## Benchmarks
 
@@ -169,7 +220,7 @@ Not yet: animation, tooltip for pie/radar. Tracked in
 | 40k candles, 1280x720, LOD on | 2,422 | 1 ms |
 | 40k candles, same, LOD off | 80,018 | 6 ms |
 | 40k candles + 40k volume bars, 2 panes | 42,434 | 12 ms |
-| 2k candles + pct band, dual axis, 2 panes, 200 layouts | 4,042 | 76 ms (380 us each) |
+| 2k candles + pct band, dual axis, 2 panes, 200 layouts | 3,958 | 78 ms (390 us each) |
 | LTTB 500k → 2k points | — | 5 ms |
 
 `wang run bench/Bench.wang` (interpreter) is 25-40x slower on the same cases —

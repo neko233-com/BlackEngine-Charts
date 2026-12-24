@@ -14,7 +14,7 @@ pub class Validation {
 }
 
 pub fn ManifestJson() -> string {
-    return r#"{"name":"blackengine-charts","version":"0.4.0","kind":"engine-library","entry":"src/Lib.wang","namespace":"Charts.Runtime","series":["line","bar","candle","scatter","pie","radar"],"capabilities":["nice-scale-axis","categorical-x","line-bar-candle-scatter-geometry","pie-donut-wedges","radar-rings-spokes","legend","mark-line","shape-stream-output","data-zoom","zoom-at-anchor","pan","tooltip-hit-test","lttb-decimation","dark-light-theme","fixed-point-formatting","multi-pane-scaling","shared-x-window","per-pane-nice-scale","secondary-right-axis","auto-lod-aggregation"],"pending":["animation","tooltip-pie-radar"]}"#;
+    return r#"{"name":"blackengine-charts","version":"0.5.0","kind":"engine-library","entry":"src/Lib.wang","namespace":"Charts.Runtime","series":["line","bar","candle","scatter","pie","radar"],"capabilities":["nice-scale-axis","categorical-x","line-bar-candle-scatter-geometry","pie-donut-wedges","radar-rings-spokes","legend","mark-line","shape-stream-output","data-zoom","zoom-at-anchor","pan","tooltip-hit-test","lttb-decimation","dark-light-theme","fixed-point-formatting","multi-pane-scaling","shared-x-window","per-pane-nice-scale","secondary-right-axis","auto-lod-aggregation","animation-state-machine","ease-out-cubic","progressive-reveal","pie-sweep-animation","radar-expand-animation","tooltip-pie-radar","item-labels","svg-export","text-alignment","dynamic-right-gutter"],"pending":[]}"#;
 }
 
 pub fn ThemesJson() -> string {

@@ -1,0 +1,153 @@
+// Generates the sample gallery under samples/ (SVG, no GPU needed).
+// Run: wang run tools/Samples.wang
+import "../src/Lib.wang" as ch;
+import "../src/Svg.wang" as svg;
+
+fn main() {
+    Write("samples/kline_volume.svg", KlineVolume());
+    Write("samples/macd_dual_axis.svg", MacdDualAxis());
+    Write("samples/pie_donut.svg", PieDonut());
+    Write("samples/radar.svg", Radar());
+    AnimFrames();
+    Write("samples/index.html", Index());
+    Io.Println("samples written: kline_volume, macd_dual_axis, pie_donut, radar, anim_t0/40/100, index.html");
+}
+
+fn Write(path: string, text: string) {
+    Fs.WriteString(path, text);
+}
+
+fn KlineVolume() -> string {
+    let c = ch.NewChart(900.0, 520.0);
+    ch.SetLegend(c, true);
+    let price: int32 = ch.CandleSeries(c, "AAPL", 0);
+    var i: int32 = 0;
+    while (i < 120) {
+        let base: float64 = 100.0 + Math.Sin(i as float64 * 0.12) * 6.0 + (i as float64) * 0.05;
+        let o: float64 = base + Math.Sin(i as float64 * 0.9) * 1.2;
+        let cl: float64 = base + Math.Cos(i as float64 * 0.7) * 1.4;
+        let hi: float64 = Math.Max(o, cl) + 1.0 + Math.Abs(Math.Sin(i as float64 * 0.3));
+        let lo: float64 = Math.Min(o, cl) - 1.0 - Math.Abs(Math.Cos(i as float64 * 0.4));
+        ch.PushCandle(c, price, o, hi, lo, cl);
+        i += 1;
+    }
+    let volPane: int32 = ch.AddPane(c, 0.35);
+    let vol: int32 = ch.BarSeries(c, "volume", 0xFF4C9AFF);
+    ch.SetSeriePane(c, vol, volPane);
+    var j: int32 = 0;
+    while (j < 120) {
+        ch.Push(c, vol, j as float64, 1200.0 + Math.Abs(Math.Sin(j as float64 * 0.5)) * 3800.0);
+        j += 1;
+    }
+    ch.AddMarkLine(c, 106.0);
+    ch.Layout(c);
+    return svg.ToSvg(c);
+}
+
+fn MacdDualAxis() -> string {
+    let c = ch.NewChart(900.0, 520.0);
+    ch.SetLegend(c, true);
+    let price: int32 = ch.LineSeries(c, "close", 0xFF4C9AFF);
+    let macd: int32 = ch.LineSeries(c, "macd", 0xFFFFB020);
+    ch.SetSerieAxis(c, macd, 1);
+    let sub: int32 = ch.AddPane(c, 0.4);
+    ch.SetSeriePane(c, macd, sub);
+    let signal: int32 = ch.LineSeries(c, "signal", 0xFF32D583);
+    ch.SetSeriePane(c, signal, sub);
+    var i: int32 = 0;
+    while (i < 160) {
+        let base: float64 = 100.0 + Math.Sin(i as float64 * 0.08) * 5.0;
+        ch.Push(c, price, i as float64, base);
+        let m: float64 = Math.Sin(i as float64 * 0.16) * 2.4;
+        ch.Push(c, macd, i as float64, m);
+        ch.Push(c, signal, i as float64, Math.Sin(i as float64 * 0.16 - 0.5) * 2.0);
+        i += 1;
+    }
+    ch.Layout(c);
+    return svg.ToSvg(c);
+}
+
+fn PieDonut() -> string {
+    let c = ch.NewChart(520.0, 520.0);
+    ch.SetLegend(c, true);
+    ch.SetPie(c, 0.55, -1.5707963267948966);
+    let si: int32 = ch.PieSeries(c, "sector", 0);
+    let names: List<string> = List.New();
+    names.Push("AAPL");
+    names.Push("MSFT");
+    names.Push("NVDA");
+    names.Push("BTC");
+    names.Push("Cash");
+    ch.SetSerieLabels(c, si, names);
+    ch.Push(c, si, 0.0, 42.0);
+    ch.Push(c, si, 1.0, 26.0);
+    ch.Push(c, si, 2.0, 16.0);
+    ch.Push(c, si, 3.0, 10.0);
+    ch.Push(c, si, 4.0, 6.0);
+    ch.Layout(c);
+    return svg.ToSvg(c);
+}
+
+fn Radar() -> string {
+    let c = ch.NewChart(520.0, 520.0);
+    ch.SetLegend(c, true);
+    let hero: int32 = ch.RadarSeries(c, "hero", 0);
+    let rival: int32 = ch.RadarSeries(c, "rival", 0xFFFFB020);
+    let axes: List<string> = List.New();
+    axes.Push("ATK");
+    axes.Push("DEF");
+    axes.Push("SPD");
+    axes.Push("HP");
+    axes.Push("CRIT");
+    axes.Push("RANGE");
+    ch.SetSerieLabels(c, hero, axes);
+    var i: int32 = 0;
+    while (i < 6) {
+        ch.Push(c, hero, i as float64, 60.0 + (i * 7 % 40) as float64);
+        ch.Push(c, rival, i as float64, 40.0 + (i * 11 % 45) as float64);
+        i += 1;
+    }
+    ch.Layout(c);
+    return svg.ToSvg(c);
+}
+
+fn AnimFrames() {
+    let c = ch.NewChart(640.0, 360.0);
+    let price: int32 = ch.CandleSeries(c, "price", 0);
+    let line: int32 = ch.LineSeries(c, "ma", 0xFFFFB020);
+    var i: int32 = 0;
+    while (i < 60) {
+        let base: float64 = 100.0 + Math.Sin(i as float64 * 0.2) * 5.0;
+        ch.PushCandle(c, price, base, base + 1.4, base - 1.4, base + 0.5);
+        ch.Push(c, line, i as float64, base + 2.0);
+        i += 1;
+    }
+    ch.SetAnimation(c, 600);
+    ch.Layout(c);
+    Write("samples/anim_t0.svg", svg.ToSvg(c));
+    ch.Advance(c, 240);
+    ch.Layout(c);
+    Write("samples/anim_t40.svg", svg.ToSvg(c));
+    ch.Advance(c, 1000);
+    ch.Layout(c);
+    Write("samples/anim_t100.svg", svg.ToSvg(c));
+}
+
+fn Index() -> string {
+    let names: List<string> = List.New();
+    names.Push("kline_volume");
+    names.Push("macd_dual_axis");
+    names.Push("pie_donut");
+    names.Push("radar");
+    names.Push("anim_t0");
+    names.Push("anim_t40");
+    names.Push("anim_t100");
+    var body: string = "";
+    var i: int32 = 0;
+    while (i < names.Len()) {
+        let n: string = names.Get(i);
+        body = body + "<h2>" + n + "</h2><img src=\"" + n + ".svg\" style=\"max-width:900px;border:1px solid #ddd\"/>";
+        i += 1;
+    }
+    return "<!doctype html><meta charset=\"utf-8\"><title>BlackEngine-Charts samples</title><body style=\"font-family:sans-serif;background:#fafafa;padding:24px\">" + body + "</body>";
+}

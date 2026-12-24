@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520.00" height="520.00" viewBox="0 0 520.00 520.00">
+<rect x="0" y="0" width="520.00" height="520.00" fill="#14161a"/>
+<rect x="8.00" y="7.00" width="9.00" height="9.00" fill="#4c9aff" fill-opacity="1.000"/>
+<text x="21.00" y="15.00" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11.00" fill="#b8c0cc" text-anchor="start">hero</text>
+<rect x="104.00" y="7.00" width="9.00" height="9.00" fill="#ffb020" fill-opacity="1.000"/>
+<text x="117.00" y="15.00" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11.00" fill="#b8c0cc" text-anchor="start">rival</text>
+<polyline points="260.00,215.25 306.55,242.12 306.55,295.88 260.00,322.75 213.45,295.88 213.45,242.12 260.00,215.25" fill="none" stroke="#262b33" stroke-opacity="1.000" stroke-width="1.00" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="260.00,161.50 353.10,215.25 353.10,322.75 260.00,376.50 166.90,322.75 166.90,215.25 260.00,161.50" fill="none" stroke="#262b33" stroke-opacity="1.000" stroke-width="1.00" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="260.00,107.75 399.65,188.38 399.65,349.62 260.00,430.25 120.35,349.63 120.35,188.38 260.00,107.75" fill="none" stroke="#262b33" stroke-opacity="1.000" stroke-width="1.00" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="260.00,54.00 446.20,161.50 446.20,376.50 260.00,484.00 73.80,376.50 73.80,161.50 260.00,54.00" fill="none" stroke="#262b33" stroke-opacity="1.000" stroke-width="1.00" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="260.00,269.00 260.00,54.00" fill="none" stroke="#39404b" stroke-opacity="1.000" stroke-width="1.00" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="260.00" y="47.00" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11.00" fill="#b8c0cc" text-anchor="middle">ATK</text>
+<polyline points="260.00,269.00 446.20,161.50" fill="none" stroke="#39404b" stroke-opacity="1.000" stroke-width="1.00" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="461.78" y="160.50" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11.00" fill="#b8c0cc" text-anchor="middle">DEF</text>
+<polyline points="260.00,269.00 446.20,376.50" fill="none" stroke="#39404b" stroke-opacity="1.000" stroke-width="1.00" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="461.78" y="387.50" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11.00" fill="#b8c0cc" text-anchor="middle">SPD</text>
+<polyline points="260.00,269.00 260.00,484.00" fill="none" stroke="#39404b" stroke-opacity="1.000" stroke-width="1.00" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="260.00" y="501.00" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11.00" fill="#b8c0cc" text-anchor="middle">HP</text>
+<polyline points="260.00,269.00 73.80,376.50" fill="none" stroke="#39404b" stroke-opacity="1.000" stroke-width="1.00" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="58.22" y="387.50" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11.00" fill="#b8c0cc" text-anchor="middle">CRIT</text>
+<polyline points="260.00,269.00 73.80,161.50" fill="none" stroke="#39404b" stroke-opacity="1.000" stroke-width="1.00" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="58.22" y="160.50" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11.00" fill="#b8c0cc" text-anchor="middle">RANGE</text>
+<polygon points="260.00,145.56 379.38,200.08 391.85,345.12 260.00,435.65 103.20,359.53 90.73,171.27 260.00,145.56" fill="#4c9aff" fill-opacity="0.282" stroke="#4c9aff" stroke-width="1.00" stroke-linejoin="round"/>
+<polyline points="260.00,145.56 379.38,200.08 391.85,345.12 260.00,435.65 103.20,359.53 90.73,171.27 260.00,145.56" fill="none" stroke="#4c9aff" stroke-opacity="1.000" stroke-width="2.00" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="260.00,186.70 350.87,216.54 370.47,332.78 260.00,419.19 110.33,355.41 170.91,217.56 260.00,186.70" fill="#ffb020" fill-opacity="0.282" stroke="#ffb020" stroke-width="1.00" stroke-linejoin="round"/>
+<polyline points="260.00,186.70 350.87,216.54 370.47,332.78 260.00,419.19 110.33,355.41 170.91,217.56 260.00,186.70" fill="none" stroke="#ffb020" stroke-opacity="1.000" stroke-width="2.00" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

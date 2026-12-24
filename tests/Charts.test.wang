@@ -1,0 +1,433 @@
+import "../src/Lib.wang" as ch;
+
+fn Near(a: float64, b: float64, eps: float64) -> bool {
+    var d: float64 = a - b;
+    if (d < 0.0) { d = -d; }
+    return d <= eps;
+}
+
+fn FillLine(c: ch.Chart, si: int32, n: int32, scale: float64) {
+    var i: int32 = 0;
+    while (i < n) {
+        ch.Push(c, si, i as float64, (i as float64) * scale);
+        i += 1;
+    }
+}
+
+fn CountKind(c: ch.Chart, kind: int64) -> int32 {
+    var n: int32 = 0;
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Kind == kind) { n += 1; }
+        i += 1;
+    }
+    return n;
+}
+
+fn CountColor(c: ch.Chart, color: int64) -> int32 {
+    var n: int32 = 0;
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Color == color) { n += 1; }
+        i += 1;
+    }
+    return n;
+}
+
+// ---------------- Charts.Runtime.Util ----------------
+
+@Test
+fn NiceNumSnapsTo1210() {
+    Assert(Near(ch.NiceNum(95.0, true), 100.0, 1e-9));
+    Assert(Near(ch.NiceNum(95.0, false), 100.0, 1e-9));
+    Assert(Near(ch.NiceNum(0.9, true), 1.0, 1e-9));
+    Assert(Near(ch.NiceNum(3.0, true), 5.0, 1e-9));
+    Assert(Near(ch.NiceNum(2.5, true), 2.0, 1e-9));
+    Assert(Near(ch.NiceNum(7.0, true), 10.0, 1e-9));
+    Assert(Near(ch.NiceNum(1.5, false), 2.0, 1e-9));
+    AssertEq(ch.NiceNum(0.0, true), 0.0);
+}
+
+@Test
+fn NiceScaleCoversPositiveRange() {
+    let sc: ch.Scale = ch.NiceScale(0.0, 95.0, 5);
+    AssertEq(sc.Min, 0.0);
+    AssertEq(sc.Max, 100.0);
+    AssertEq(sc.Step, 20.0);
+    AssertEq(sc.Count, 5);
+}
+
+@Test
+fn NiceScaleHandlesNegativeRange() {
+    let sc: ch.Scale = ch.NiceScale(-3.0, 7.0, 5);
+    AssertEq(sc.Min, -4.0);
+    AssertEq(sc.Max, 8.0);
+    AssertEq(sc.Step, 2.0);
+    AssertEq(sc.Count, 6);
+}
+
+@Test
+fn NiceScalePadsDegenerateRange() {
+    let sc: ch.Scale = ch.NiceScale(5.0, 5.0, 4);
+    Assert(sc.Min < 5.0);
+    Assert(sc.Max > 5.0);
+    Assert(sc.Step > 0.0);
+    Assert(sc.Count >= 1);
+}
+
+@Test
+fn NiceScaleSwapsInvertedInput() {
+    let sc: ch.Scale = ch.NiceScale(100.0, 0.0, 5);
+    AssertEq(sc.Min, 0.0);
+    AssertEq(sc.Max, 100.0);
+}
+
+@Test
+fn FormatNumberKeepsDecimalsAndSign() {
+    Assert(ch.FormatNumber(3.14159, 2) == "3.14");
+    Assert(ch.FormatNumber(-0.5, 1) == "-0.5");
+    Assert(ch.FormatNumber(7.0, 0) == "7");
+    Assert(ch.FormatNumber(0.0, 0) == "0");
+    Assert(ch.FormatNumber(0.0, 2) == "0.00");
+    Assert(ch.FormatNumber(-0.004, 2) == "0.00");
+}
+
+@Test
+fn DecimateKeepsEndpointsAndBudget() {
+    let xs: List<float64> = List.New();
+    let ys: List<float64> = List.New();
+    var i: int32 = 0;
+    while (i < 100) {
+        xs.Push(i as float64);
+        ys.Push(Math.Sin(i as float64 * 0.2) * 10.0);
+        i += 1;
+    }
+    let kept: List<int32> = ch.Decimate(xs, ys, 10);
+    AssertEq(kept.Len(), 10);
+    AssertEq(kept.Get(0), 0);
+    AssertEq(kept.Get(kept.Len() - 1), 99);
+    var k: int32 = 1;
+    while (k < kept.Len()) {
+        Assert(kept.Get(k) > kept.Get(k - 1));
+        k += 1;
+    }
+}
+
+@Test
+fn DecimatePassesThroughSmallSeries() {
+    let xs: List<float64> = List.New();
+    let ys: List<float64> = List.New();
+    xs.Push(0.0); ys.Push(1.0);
+    xs.Push(1.0); ys.Push(2.0);
+    let kept: List<int32> = ch.Decimate(xs, ys, 10);
+    AssertEq(kept.Len(), 2);
+    AssertEq(kept.Get(1), 1);
+    let empty: List<int32> = ch.Decimate(List.New(), List.New(), 10);
+    AssertEq(empty.Len(), 0);
+}
+
+// ---------------- Charts.Runtime : layout ----------------
+
+@Test
+fn PlotRectHonoursGutters() {
+    let c = ch.NewChart(400.0, 300.0);
+    let si: int32 = ch.LineSeries(c, "a", 0);
+    FillLine(c, si, 10, 1.0);
+    ch.Layout(c);
+    AssertEq(c.Plot.X, 62.0);
+    AssertEq(c.Plot.Y, 16.0);
+    AssertEq(c.Plot.W, 322.0);
+    AssertEq(c.Plot.H, 254.0);
+}
+
+@Test
+fn LineChartMapsValuesToPixels() {
+    let c = ch.NewChart(400.0, 300.0);
+    let si: int32 = ch.LineSeries(c, "a", 0);
+    FillLine(c, si, 11, 1.0);
+    ch.Layout(c);
+    AssertEq(c.ScaleMin, 0.0);
+    AssertEq(c.ScaleMax, 10.0);
+    AssertEq(ch.ValueToY(c, 0.0), 270.0);
+    AssertEq(ch.ValueToY(c, 10.0), 16.0);
+    AssertEq(ch.ValueToY(c, 5.0), 143.0);
+}
+
+@Test
+fn LineChartEmitsOnePolylineWithTwoPointsPerSample() {
+    let c = ch.NewChart(400.0, 300.0);
+    let si: int32 = ch.LineSeries(c, "a", 0xFF00FF00);
+    FillLine(c, si, 11, 1.0);
+    ch.Layout(c);
+    AssertEq(CountKind(c, ch.SHAPE_POLYLINE), 1);
+    var poly: ch.Shape = ch.ShapeAt(c, 0);
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Kind == ch.SHAPE_POLYLINE) { poly = s; }
+        i += 1;
+    }
+    AssertEq(poly.Pts.Len(), 22);
+    AssertEq(poly.Color, 0xFF00FF00);
+    AssertEq(poly.Width, 2.0);
+}
+
+@Test
+fn LayoutIsIdempotent() {
+    let c = ch.NewChart(400.0, 300.0);
+    let si: int32 = ch.LineSeries(c, "a", 0);
+    FillLine(c, si, 20, 1.0);
+    ch.Layout(c);
+    let first: int32 = ch.ShapeCount(c);
+    ch.Layout(c);
+    AssertEq(ch.ShapeCount(c), first);
+    Assert(first > 0);
+}
+
+@Test
+fn EmptyChartEmitsNoShapes() {
+    let c = ch.NewChart(400.0, 300.0);
+    ch.Layout(c);
+    AssertEq(ch.ShapeCount(c), 0);
+}
+
+@Test
+fn BarChartKeepsZeroBaselineInView() {
+    let c = ch.NewChart(400.0, 300.0);
+    let si: int32 = ch.BarSeries(c, "bars", 0xFF3366FF);
+    ch.Push(c, si, 0.0, 8.0);
+    ch.Push(c, si, 1.0, 12.0);
+    ch.Push(c, si, 2.0, 4.0);
+    ch.Layout(c);
+    AssertEq(c.ScaleMin, 0.0);
+    Assert(c.ScaleMax >= 12.0);
+    AssertEq(CountKind(c, ch.SHAPE_RECT) > 3, true);
+}
+
+@Test
+fn BarChartEmitsOneBodyPerSample() {
+    let c = ch.NewChart(400.0, 300.0);
+    let si: int32 = ch.BarSeries(c, "bars", 0xFF3366FF);
+    ch.Push(c, si, 0.0, 8.0);
+    ch.Push(c, si, 1.0, 12.0);
+    ch.Push(c, si, 2.0, 4.0);
+    ch.Layout(c);
+    AssertEq(CountColor(c, 0xFF3366FF), 3);
+}
+
+@Test
+fn NegativeBarGrowsDownFromZero() {
+    let c = ch.NewChart(400.0, 300.0);
+    let si: int32 = ch.BarSeries(c, "neg", 0xFFFFAA00);
+    ch.Push(c, si, 0.0, -5.0);
+    ch.Layout(c);
+    let zeroY: float64 = ch.ValueToY(c, 0.0);
+    var body: ch.Shape = ch.ShapeAt(c, 0);
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Kind == ch.SHAPE_RECT && s.Color == 0xFFFFAA00) { body = s; }
+        i += 1;
+    }
+    AssertEq(body.Y, zeroY);
+    Assert(body.H > 0.0);
+}
+
+@Test
+fn CandlesSplitUpAndDownColors() {
+    let c = ch.NewChart(400.0, 300.0);
+    let si: int32 = ch.CandleSeries(c, "ohlc", 0);
+    ch.PushCandle(c, si, 10.0, 12.0, 9.0, 11.5);
+    ch.PushCandle(c, si, 11.5, 11.8, 8.0, 8.5);
+    ch.PushCandle(c, si, 8.5, 10.5, 8.2, 10.0);
+    ch.Layout(c);
+    AssertEq(CountColor(c, ch.CANDLE_UP), 4);
+    AssertEq(CountColor(c, ch.CANDLE_DOWN), 2);
+}
+
+@Test
+fn CandleBodySitsBetweenOpenAndClose() {
+    let c = ch.NewChart(400.0, 300.0);
+    let si: int32 = ch.CandleSeries(c, "ohlc", 0);
+    ch.PushCandle(c, si, 10.0, 20.0, 5.0, 15.0);
+    ch.Layout(c);
+    let top: float64 = ch.ValueToY(c, 15.0);
+    let bot: float64 = ch.ValueToY(c, 10.0);
+    var body: ch.Shape = ch.ShapeAt(c, 0);
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Kind == ch.SHAPE_RECT && s.Color == ch.CANDLE_UP && s.W > 2.0) { body = s; }
+        i += 1;
+    }
+    Assert(Near(body.Y, top, 1e-9));
+    Assert(Near(body.H, bot - top, 1e-9));
+}
+
+// ---------------- Charts.Runtime.Component : zoom ----------------
+
+@Test
+fn ZoomWindowClampsAndEnforcesMinSpan() {
+    let c = ch.NewChart(400.0, 300.0);
+    ch.SetZoom(c, 0.4, 0.9);
+    AssertEq(c.ZoomFrom, 0.4);
+    AssertEq(c.ZoomTo, 0.9);
+    ch.SetZoom(c, -1.0, 2.0);
+    AssertEq(c.ZoomFrom, 0.0);
+    AssertEq(c.ZoomTo, 1.0);
+    ch.SetZoom(c, 0.5, 0.5);
+    Assert(c.ZoomTo - c.ZoomFrom >= 0.02);
+}
+
+@Test
+fn ZoomNarrowsVisibleRange() {
+    let c = ch.NewChart(400.0, 300.0);
+    let si: int32 = ch.LineSeries(c, "a", 0);
+    FillLine(c, si, 101, 1.0);
+    ch.Layout(c);
+    AssertEq(c.VisStart, 0);
+    AssertEq(c.VisEnd, 100);
+    ch.SetZoom(c, 0.2, 0.6);
+    ch.Layout(c);
+    AssertEq(c.VisStart, 20);
+    AssertEq(c.VisEnd, 60);
+}
+
+@Test
+fn ZoomAtKeepsAnchorFixed() {
+    let c = ch.NewChart(400.0, 300.0);
+    ch.ZoomAt(c, 0.5, 2.0);
+    Assert(Near(c.ZoomFrom, 0.25, 1e-9));
+    Assert(Near(c.ZoomTo, 0.75, 1e-9));
+    let mid: float64 = (c.ZoomFrom + c.ZoomTo) * 0.5;
+    Assert(Near(mid, 0.5, 1e-9));
+}
+
+@Test
+fn PanShiftsWithoutLeavingRange() {
+    let c = ch.NewChart(400.0, 300.0);
+    ch.SetZoom(c, 0.0, 0.5);
+    ch.Pan(c, 0.5);
+    Assert(Near(c.ZoomFrom, 0.25, 1e-9));
+    Assert(Near(c.ZoomTo, 0.75, 1e-9));
+    ch.Pan(c, 10.0);
+    AssertEq(c.ZoomTo, 1.0);
+    AssertEq(c.ZoomFrom, 0.5);
+    ch.Pan(c, -10.0);
+    AssertEq(c.ZoomFrom, 0.0);
+}
+
+@Test
+fn ResetZoomRestoresFullRange() {
+    let c = ch.NewChart(400.0, 300.0);
+    ch.SetZoom(c, 0.3, 0.6);
+    ch.ResetZoom(c);
+    AssertEq(c.ZoomFrom, 0.0);
+    AssertEq(c.ZoomTo, 1.0);
+}
+
+// ---------------- Charts.Runtime.Component : tooltip ----------------
+
+@Test
+fn TipAtSnapsToNearestBand() {
+    let c = ch.NewChart(400.0, 300.0);
+    let si: int32 = ch.LineSeries(c, "close", 0);
+    var i: int32 = 0;
+    while (i < 11) {
+        ch.Push(c, si, i as float64, (i * 2) as float64);
+        i += 1;
+    }
+    ch.Layout(c);
+    let bw: float64 = ch.BandWidth(c);
+    let px: float64 = c.Plot.X + bw * 5.5;
+    let tip: ch.Tip = ch.TipAt(c, px, c.Plot.Y + 10.0, si);
+    Assert(tip.Ok);
+    AssertEq(tip.Index, 5);
+    AssertEq(tip.Value, 10.0);
+    Assert(tip.Label == "close");
+    Assert(Near(tip.X, ch.BandToX(c, 5), 1e-9));
+}
+
+@Test
+fn TipAtRejectsPointsOutsidePlot() {
+    let c = ch.NewChart(400.0, 300.0);
+    let si: int32 = ch.LineSeries(c, "a", 0);
+    ch.Push(c, si, 0.0, 1.0);
+    ch.Push(c, si, 1.0, 2.0);
+    ch.Layout(c);
+    let t1: ch.Tip = ch.TipAt(c, 0.0, 0.0, si);
+    Assert(!t1.Ok);
+    AssertEq(t1.Index, -1);
+    let t2: ch.Tip = ch.TipAt(c, c.Plot.X + 4.0, c.Plot.Y + 4.0, si);
+    Assert(t2.Ok);
+}
+
+// ---------------- Charts.Runtime.Theme ----------------
+
+@Test
+fn PaletteDrivesUncolouredSeries() {
+    let c = ch.NewChart(400.0, 300.0);
+    let first: int32 = ch.LineSeries(c, "a", 0);
+    let second: int32 = ch.LineSeries(c, "b", 0);
+    let themed: ch.Theme = ch.ThemeDark();
+    AssertEq(ch.SerieColor(c, first), themed.Series.Get(0));
+    AssertEq(ch.SerieColor(c, second), themed.Series.Get(1));
+    AssertEq(ch.SerieColor(c, 99), 0xFF888888);
+}
+
+@Test
+fn ExplicitColorWinsOverPalette() {
+    let c = ch.NewChart(400.0, 300.0);
+    let si: int32 = ch.LineSeries(c, "a", 0xFF123456);
+    AssertEq(ch.SerieColor(c, si), 0xFF123456);
+}
+
+@Test
+fn ThemeSwitchIsCopiedNotAliased() {
+    let c = ch.NewChart(400.0, 300.0);
+    let light: ch.Theme = ch.ThemeLight();
+    ch.SetTheme(c, light);
+    AssertEq(c.Style.Name, "light");
+    light.Name = "mutated";
+    AssertEq(c.Style.Name, "light");
+    Assert(c.Style.Bg == 0xFFFFFFFF);
+}
+
+@Test
+fn ClearDataResetsSeriesButKeepsConfig() {
+    let c = ch.NewChart(400.0, 300.0);
+    let si: int32 = ch.BarSeries(c, "bars", 0xFF3366FF);
+    ch.Push(c, si, 0.0, 8.0);
+    ch.Push(c, si, 1.0, 12.0);
+    AssertEq(ch.PointCount(c), 2);
+    ch.ClearData(c);
+    AssertEq(ch.PointCount(c), 0);
+    ch.Layout(c);
+    AssertEq(ch.ShapeCount(c), 0);
+}
+
+@Test
+fn ScatterEmitsSquareMarkers() {
+    let c = ch.NewChart(400.0, 300.0);
+    let si: int32 = ch.ScatterSeries(c, "dots", 0xFFAA00FF);
+    ch.Push(c, si, 0.0, 3.0);
+    ch.Push(c, si, 1.0, 6.0);
+    ch.Layout(c);
+    var square: ch.Shape = ch.ShapeAt(c, 0);
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Color == 0xFFAA00FF) { square = s; }
+        i += 1;
+    }
+    AssertEq(square.W, 4.0);
+    AssertEq(square.H, 4.0);
+}

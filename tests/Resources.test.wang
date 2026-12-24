@@ -1,0 +1,41 @@
+import "../src/Resources.wang" as res;
+import "../src/Lib.wang" as ch;
+
+@Test
+fn ManifestValidates() {
+    let v: res.Validation = res.ValidateManifest(res.ManifestJson());
+    Assert(v.Ok);
+}
+
+@Test
+fn ManifestRejectsWrongNamespace() {
+    let bad: string = r#"{"name":"blackengine-charts","kind":"engine-library","entry":"src/Lib.wang","namespace":"Be.Charts","series":[],"capabilities":[]}"#;
+    let v: res.Validation = res.ValidateManifest(bad);
+    Assert(!v.Ok);
+    Assert(v.Error == "namespace_mismatch");
+}
+
+@Test
+fn ThemesFileValidates() {
+    let v: res.Validation = res.ValidateThemes(res.ThemesJson());
+    Assert(v.Ok);
+}
+
+@Test
+fn ThemesFileRejectsGarbage() {
+    let v: res.Validation = res.ValidateThemes("[]");
+    Assert(!v.Ok);
+    let v2: res.Validation = res.ValidateThemes("not json");
+    Assert(!v2.Ok);
+    Assert(v2.Error == "invalid_json");
+}
+
+@Test
+fn ShippedThemeJsonMatchesBuiltinTheme() {
+    let dark: ch.Theme = ch.ThemeDark();
+    let light: ch.Theme = ch.ThemeLight();
+    Assert(dark.Bg == 0xFF14161A);
+    Assert(light.Bg == 0xFFFFFFFF);
+    Assert(dark.Series.Len() == 6);
+    Assert(light.Series.Len() == 6);
+}

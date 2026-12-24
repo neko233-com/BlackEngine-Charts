@@ -1,0 +1,59 @@
+// Resource manifest and theme-file validation for BlackEngine-Charts.
+//
+// Namespace mapping (Wang has no `namespace` keyword):
+//   Charts.Runtime          -> package `blackengine-charts` (src/Lib.wang)
+//   Charts.Runtime.Theme    -> ThemeDark() / ThemeLight() / SetTheme()
+//   Charts.Runtime.Component-> zoom / pan / tooltip entry points
+//   Charts.Runtime.Resource -> this file (validation only, not part of runtime)
+
+import wjson;
+
+pub class Validation {
+    Ok: bool;
+    Error: string;
+}
+
+pub fn ManifestJson() -> string {
+    return r#"{"name":"blackengine-charts","version":"0.1.0","kind":"engine-library","entry":"src/Lib.wang","namespace":"Charts.Runtime","series":["line","bar","candle","scatter"],"capabilities":["nice-scale-axis","categorical-x","line-bar-candle-scatter-geometry","shape-stream-output","data-zoom","zoom-at-anchor","pan","tooltip-hit-test","lttb-decimation","dark-light-theme","fixed-point-formatting"],"pending":["pie","radar","legend","mark-line","multi-subplot","animation"]}"#;
+}
+
+pub fn ThemesJson() -> string {
+    return r#"{"default":"dark","themes":[{"name":"dark","bg":4279506458,"grid":4280695611,"axis":4281946187,"text":4290166988,"series":[4283218687,4294950944,4281505155,4294537318,4280712191,4281786313],"fontSize":11,"lineWidth":2,"padding":4},{"name":"light","bg":4294967295,"grid":4293455090,"axis":4291470044,"text":4282007884,"series":[4280246251,4292441862,4287537006,4292627878,4286335725,4287521936],"fontSize":11,"lineWidth":2,"padding":4}]}"#;
+}
+
+pub fn ValidateManifest(text: string) -> Validation {
+    let d = wjson.Parse(text);
+    if (!d.Ok) { return Fail("invalid_json"); }
+    if (wjson.KindOf(d.Root) != "object") { return Fail("not_object"); }
+    if (wjson.AsString(wjson.Get(d.Root, "name")) != "blackengine-charts") { return Fail("name_mismatch"); }
+    if (wjson.AsString(wjson.Get(d.Root, "kind")) != "engine-library") { return Fail("bad_kind"); }
+    if (wjson.AsString(wjson.Get(d.Root, "entry")) != "src/Lib.wang") { return Fail("entry_mismatch"); }
+    if (wjson.AsString(wjson.Get(d.Root, "namespace")) != "Charts.Runtime") { return Fail("namespace_mismatch"); }
+    if (wjson.KindOf(wjson.Get(d.Root, "series")) != "array") { return Fail("missing_series"); }
+    if (!wjson.HasKey(d.Root, "capabilities")) { return Fail("missing_capabilities"); }
+    return new Validation { Ok: true, Error: "" };
+}
+
+pub fn ValidateThemes(text: string) -> Validation {
+    let d = wjson.Parse(text);
+    if (!d.Ok) { return Fail("invalid_json"); }
+    if (wjson.KindOf(d.Root) != "object") { return Fail("not_object"); }
+    if (wjson.AsString(wjson.Get(d.Root, "default")) == "") { return Fail("missing_default"); }
+    let list = wjson.Get(d.Root, "themes");
+    if (wjson.KindOf(list) != "array") { return Fail("missing_themes"); }
+    if (wjson.Len(list) < 2) { return Fail("too_few_themes"); }
+    var i: int32 = 0;
+    while (i < wjson.Len(list)) {
+        let t = wjson.At(list, i);
+        if (wjson.KindOf(t) != "object") { return Fail("theme_not_object"); }
+        let name: string = wjson.AsString(wjson.Get(t, "name"));
+        if (name != "dark" && name != "light") { return Fail("unknown_theme"); }
+        if (wjson.KindOf(wjson.Get(t, "series")) != "array") { return Fail("theme_missing_series"); }
+        i += 1;
+    }
+    return new Validation { Ok: true, Error: "" };
+}
+
+fn Fail(error: string) -> Validation {
+    return new Validation { Ok: false, Error: error };
+}

@@ -1,0 +1,896 @@
+// BlackEngine-Charts — engine-grade charting runtime for BlackEngine.
+//
+// XCharts-aligned logical namespaces. Wang has no `namespace` keyword, so the
+// mapping is: package = namespace root, section = sub-namespace.
+//   Charts.Runtime            core chart / serie / viewport / shape model
+//   Charts.Runtime.Component  Axis / Grid / Tooltip / DataZoom / Theme
+//   Charts.Runtime.Theme      theme presets + JSON themes (src/resources)
+//   Charts.Runtime.Util       nice scales, LTTB decimation, number formatting
+//
+// Renderer-agnostic: Layout() emits flat Shape primitives (polyline / rect /
+// text) that the BlackEngine host draws in one batched pass. No GPU, no clock,
+// no per-frame allocation beyond the shape list itself.
+//
+// Wang ownership note: every mutation lives in a Chart method, because writing
+// through a borrowed parameter (ch.Field.Push) is rejected by E_BORROW_WRITE.
+// Public free functions are thin wrappers over those methods.
+@Version("1")
+
+// ---------------- Charts.Runtime : constants ----------------
+
+pub let CHART_LINE: int64 = 0;
+pub let CHART_BAR: int64 = 1;
+pub let CHART_CANDLE: int64 = 2;
+pub let CHART_SCATTER: int64 = 3;
+
+pub let AXIS_VALUE: int64 = 0;
+pub let AXIS_CATEGORY: int64 = 1;
+
+pub let SHAPE_POLYLINE: int64 = 0;
+pub let SHAPE_RECT: int64 = 1;
+pub let SHAPE_TEXT: int64 = 2;
+
+pub let CANDLE_UP: int64 = 0xFFF97066;
+pub let CANDLE_DOWN: int64 = 0xFF32D583;
+
+let GUTTER_LEFT: float64 = 58.0;
+let GUTTER_TOP: float64 = 12.0;
+let GUTTER_RIGHT: float64 = 12.0;
+let GUTTER_BOTTOM: float64 = 26.0;
+let MIN_SPAN: float64 = 0.02;
+
+// ---------------- Charts.Runtime : value types ----------------
+
+pub class Rect {
+    X: float64;
+    Y: float64;
+    W: float64;
+    H: float64;
+}
+
+pub class Theme {
+    Name: string;
+    Bg: int64;
+    Grid: int64;
+    Axis: int64;
+    Text: int64;
+    Series: List<int64>;
+    FontSize: float64;
+    LineWidth: float64;
+    Padding: float64;
+}
+
+pub class Scale {
+    Min: float64;
+    Max: float64;
+    Step: float64;
+    Count: int32;
+}
+
+pub class Axis {
+    Kind: int64;
+    Title: string;
+    Min: float64;
+    Max: float64;
+    SplitCount: int32;
+    ShowGrid: bool;
+    AutoScale: bool;
+    Decimals: int32;
+}
+
+pub class Serie {
+    Kind: int64;
+    Name: string;
+    Color: int64;
+    Width: float64;
+    Xs: List<float64>;
+    Ys: List<float64>;
+    Open: List<float64>;
+    High: List<float64>;
+    Low: List<float64>;
+    Close: List<float64>;
+    BarRatio: float64;
+    Hidden: bool;
+}
+
+pub class Shape {
+    Kind: int64;
+    Color: int64;
+    X: float64;
+    Y: float64;
+    W: float64;
+    H: float64;
+    Width: float64;
+    FontSize: float64;
+    Text: string;
+    Pts: List<float64>;
+}
+
+pub class Tip {
+    Ok: bool;
+    Index: int32;
+    X: float64;
+    Y: float64;
+    Value: float64;
+    Label: string;
+}
+
+// ---------------- Charts.Runtime.Theme ----------------
+
+pub fn ThemeDark() -> Theme {
+    let palette: List<int64> = List.New();
+    palette.Push(0xFF4C9AFF);
+    palette.Push(0xFFFFB020);
+    palette.Push(0xFF32D583);
+    palette.Push(0xFFF97066);
+    palette.Push(0xFFA66BFF);
+    palette.Push(0xFF36CFC9);
+    return new Theme {
+        Name: "dark", Bg: 0xFF14161A, Grid: 0xFF262B33, Axis: 0xFF39404B,
+        Text: 0xFFB8C0CC, Series: palette, FontSize: 11.0, LineWidth: 2.0, Padding: 4.0
+    };
+}
+
+pub fn ThemeLight() -> Theme {
+    let palette: List<int64> = List.New();
+    palette.Push(0xFF1F6FEB);
+    palette.Push(0xFFD97706);
+    palette.Push(0xFF0E9F6E);
+    palette.Push(0xFFDC2626);
+    palette.Push(0xFF7C3AED);
+    palette.Push(0xFF0E7490);
+    return new Theme {
+        Name: "light", Bg: 0xFFFFFFFF, Grid: 0xFFE8ECF2, Axis: 0xFFCBD2DC,
+        Text: 0xFF3A414C, Series: palette, FontSize: 11.0, LineWidth: 2.0, Padding: 4.0
+    };
+}
+
+pub fn SerieColor(ch: Chart, si: int32) -> int64 {
+    if (si < 0 || si >= ch.Series.Len()) { return 0xFF888888; }
+    let s: Serie = ch.Series.Get(si);
+    if (s.Color != 0) { return s.Color; }
+    let pal: List<int64> = ch.Style.Series;
+    if (pal.Len() == 0) { return 0xFF888888; }
+    return pal.Get(si % pal.Len());
+}
+
+// ---------------- Charts.Runtime.Util : numbers ----------------
+
+pub fn ClampF(v: float64, lo: float64, hi: float64) -> float64 {
+    if (hi < lo) { return v; }
+    if (v < lo) { return lo; }
+    if (v > hi) { return hi; }
+    return v;
+}
+
+pub fn LerpF(a: float64, b: float64, t: float64) -> float64 {
+    return a + (b - a) * t;
+}
+
+fn Pow10(e: int32) -> float64 {
+    var r: float64 = 1.0;
+    var i: int32 = 0;
+    if (e >= 0) {
+        while (i < e) { r = r * 10.0; i += 1; }
+    } else {
+        while (i > e) { r = r / 10.0; i -= 1; }
+    }
+    return r;
+}
+
+fn Exp10(range: float64) -> int32 {
+    var v: float64 = range;
+    var e: int32 = 0;
+    while (v >= 10.0) { v = v / 10.0; e += 1; }
+    while (v < 1.0 && v > 0.0) { v = v * 10.0; e -= 1; }
+    return e;
+}
+
+// Heckbert's nice-number selection. round=false picks the ceiling-ish extent,
+// round=true snaps the tick step to 1/2/5/10.
+pub fn NiceNum(range: float64, round: bool) -> float64 {
+    if (range <= 0.0) { return 0.0; }
+    let e: int32 = Exp10(range);
+    let p: float64 = Pow10(e);
+    let f: float64 = range / p;
+    var nf: float64 = 1.0;
+    if (round) {
+        if (f < 1.5) { nf = 1.0; }
+        else if (f < 3.0) { nf = 2.0; }
+        else if (f < 7.0) { nf = 5.0; }
+        else { nf = 10.0; }
+    } else {
+        if (f <= 1.0) { nf = 1.0; }
+        else if (f <= 2.0) { nf = 2.0; }
+        else if (f <= 5.0) { nf = 5.0; }
+        else { nf = 10.0; }
+    }
+    return nf * p;
+}
+
+pub fn NiceScale(min: float64, max: float64, splitCount: int32) -> Scale {
+    var lo: float64 = min;
+    var hi: float64 = max;
+    if (hi < lo) {
+        let t: float64 = lo;
+        lo = hi;
+        hi = t;
+    }
+    var splits: int32 = splitCount;
+    if (splits < 1) { splits = 4; }
+    if (splits > 20) { splits = 20; }
+    if (hi - lo <= 0.0) {
+        var pad: float64 = Math.Abs(lo) * 0.1;
+        if (pad <= 0.0) { pad = 1.0; }
+        lo = lo - pad;
+        hi = hi + pad;
+    }
+    let range: float64 = NiceNum(hi - lo, false);
+    let step: float64 = NiceNum(range / (splits as float64), true);
+    var s: float64 = step;
+    if (s <= 0.0) { s = 1.0; }
+    let nlo: float64 = Math.Floor(lo / s) * s;
+    let nhi: float64 = Math.Ceil(hi / s) * s;
+    var count: int32 = Math.Round((nhi - nlo) / s) as int32;
+    if (count < 1) { count = 1; }
+    return new Scale { Min: nlo, Max: nhi, Step: s, Count: count };
+}
+
+// Fixed-point rendering of a float without pulling in a formatting package.
+pub fn FormatNumber(v: float64, decimals: int32) -> string {
+    var d: int32 = decimals;
+    if (d < 0) { d = 0; }
+    if (d > 6) { d = 6; }
+    var factor: float64 = 1.0;
+    var i: int32 = 0;
+    while (i < d) { factor = factor * 10.0; i += 1; }
+    var scaled: int64 = Math.Round(v * factor) as int64;
+    var sign: string = "";
+    if (scaled < 0) { sign = "-"; scaled = -scaled; }
+    let fi: int64 = factor as int64;
+    let ip: int64 = scaled / fi;
+    let fp: int64 = scaled % fi;
+    var text: string = ToString(ip);
+    if (d > 0) {
+        var frac: string = ToString(fp);
+        while (frac.Len() < d) { frac = "0" + frac; }
+        text = text + "." + frac;
+    }
+    return sign + text;
+}
+
+// Largest-Triangle-Three-Buckets. Returns kept source indices; endpoints are
+// always kept so the visual span never shrinks.
+pub fn Decimate(xs: List<float64>, ys: List<float64>, threshold: int32) -> List<int32> {
+    let out: List<int32> = List.New();
+    var n: int32 = xs.Len();
+    if (ys.Len() < n) { n = ys.Len(); }
+    if (n <= 0) { return out; }
+    var limit: int32 = threshold;
+    if (limit < 3) { limit = 3; }
+    if (limit >= n) {
+        var k: int32 = 0;
+        while (k < n) { out.Push(k); k += 1; }
+        return out;
+    }
+    out.Push(0);
+    let bucket: float64 = (n - 2) as float64 / (limit - 2) as float64;
+    var a: int32 = 0;
+    var i: int32 = 0;
+    while (i < limit - 2) {
+        var avgX: float64 = 0.0;
+        var avgY: float64 = 0.0;
+        var cnt: int32 = 0;
+        var j: int32 = (Math.Floor((i + 1) as float64 * bucket) as int32) + 1;
+        let jEnd: int32 = (Math.Floor((i + 2) as float64 * bucket) as int32) + 1;
+        while (j < jEnd && j < n) { avgX += xs.Get(j); avgY += ys.Get(j); cnt += 1; j += 1; }
+        if (cnt > 0) { avgX = avgX / (cnt as float64); avgY = avgY / (cnt as float64); }
+        let kStart: int32 = (Math.Floor(i as float64 * bucket) as int32) + 1;
+        let kEnd: int32 = (Math.Floor((i + 1) as float64 * bucket) as int32) + 1;
+        let ax: float64 = xs.Get(a);
+        let ay: float64 = ys.Get(a);
+        var maxArea: float64 = -1.0;
+        var chosen: int32 = kStart;
+        var k: int32 = kStart;
+        while (k < kEnd && k < n) {
+            let area: float64 = Math.Abs((ax - avgX) * (ys.Get(k) - ay) - (ax - xs.Get(k)) * (avgY - ay)) * 0.5;
+            if (area > maxArea) { maxArea = area; chosen = k; }
+            k += 1;
+        }
+        out.Push(chosen);
+        a = chosen;
+        i += 1;
+    }
+    out.Push(n - 1);
+    return out;
+}
+
+// ---------------- Charts.Runtime : chart model ----------------
+
+fn MkRect(x: float64, y: float64, w: float64, h: float64) -> Rect {
+    return new Rect { X: x, Y: y, W: w, H: h };
+}
+
+pub fn DefaultCategoryAxis() -> Axis {
+    return new Axis {
+        Kind: AXIS_CATEGORY, Title: "", Min: 0.0, Max: 1.0, SplitCount: 5,
+        ShowGrid: false, AutoScale: false, Decimals: 0
+    };
+}
+
+pub fn DefaultValueAxis() -> Axis {
+    return new Axis {
+        Kind: AXIS_VALUE, Title: "", Min: 0.0, Max: 1.0, SplitCount: 5,
+        ShowGrid: true, AutoScale: true, Decimals: 0
+    };
+}
+
+fn CopyColors(src: List<int64>) -> List<int64> {
+    let out: List<int64> = List.New();
+    var i: int32 = 0;
+    while (i < src.Len()) { out.Push(src.Get(i)); i += 1; }
+    return out;
+}
+
+fn NewShape(kind: int64, color: int64) -> Shape {
+    return new Shape {
+        Kind: kind, Color: color, X: 0.0, Y: 0.0, W: 0.0, H: 0.0,
+        Width: 1.0, FontSize: 11.0, Text: "", Pts: List.New()
+    };
+}
+
+class Chart {
+    Vp: Rect;
+    Style: Theme;
+    XAxis: Axis;
+    YAxis: Axis;
+    Series: List<Serie>;
+    Shapes: List<Shape>;
+    Plot: Rect;
+    ZoomFrom: float64;
+    ZoomTo: float64;
+    ScaleMin: float64;
+    ScaleMax: float64;
+    ScaleStep: float64;
+    VisStart: int32;
+    VisEnd: int32;
+    Dirty: bool;
+
+    fn AddSerie(kind: int64, name: string, color: int64) -> int32 {
+        let s: Serie = new Serie {
+            Kind: kind, Name: name, Color: color, Width: 2.0,
+            Xs: List.New(), Ys: List.New(),
+            Open: List.New(), High: List.New(), Low: List.New(), Close: List.New(),
+            BarRatio: 0.6, Hidden: false
+        };
+        self.Series.Push(s);
+        self.Dirty = true;
+        return self.Series.Len() - 1;
+    }
+
+    fn PushPoint(si: int32, x: float64, y: float64) -> bool {
+        if (si < 0 || si >= self.Series.Len()) { return false; }
+        let s: Serie = self.Series.Get(si);
+        s.Xs.Push(x);
+        s.Ys.Push(y);
+        self.Dirty = true;
+        return true;
+    }
+
+    fn PushCandlePoint(si: int32, open: float64, high: float64, low: float64, close: float64) -> bool {
+        if (si < 0 || si >= self.Series.Len()) { return false; }
+        let s: Serie = self.Series.Get(si);
+        let idx: int32 = s.Close.Len();
+        s.Xs.Push(idx as float64);
+        s.Ys.Push(close);
+        s.Open.Push(open);
+        s.High.Push(high);
+        s.Low.Push(low);
+        s.Close.Push(close);
+        self.Dirty = true;
+        return true;
+    }
+
+    fn ClearAllData() {
+        var i: int32 = 0;
+        while (i < self.Series.Len()) {
+            let s: Serie = self.Series.Get(i);
+            s.Xs.Clear();
+            s.Ys.Clear();
+            s.Open.Clear();
+            s.High.Clear();
+            s.Low.Clear();
+            s.Close.Clear();
+            i += 1;
+        }
+        self.Dirty = true;
+    }
+
+    fn ApplyTheme(t: Theme) {
+        // Copy field by field: storing the borrowed parameter itself would
+        // escape the borrow (E_BORROW_ESCAPE).
+        let copy: Theme = new Theme {
+            Name: t.Name, Bg: t.Bg, Grid: t.Grid, Axis: t.Axis, Text: t.Text,
+            Series: CopyColors(t.Series), FontSize: t.FontSize,
+            LineWidth: t.LineWidth, Padding: t.Padding
+        };
+        self.Style = copy;
+        self.Dirty = true;
+    }
+
+    fn ApplyViewport(x: float64, y: float64, w: float64, h: float64) {
+        self.Vp = MkRect(x, y, w, h);
+        self.Dirty = true;
+    }
+
+    fn SetZoomRange(from: float64, to: float64) {
+        var f: float64 = ClampF(from, 0.0, 1.0);
+        var t: float64 = ClampF(to, 0.0, 1.0);
+        if (t - f < MIN_SPAN) {
+            t = f + MIN_SPAN;
+            if (t > 1.0) { t = 1.0; f = t - MIN_SPAN; }
+        }
+        self.ZoomFrom = f;
+        self.ZoomTo = t;
+        self.Dirty = true;
+    }
+
+    fn ResetZoomRange() {
+        self.ZoomFrom = 0.0;
+        self.ZoomTo = 1.0;
+        self.Dirty = true;
+    }
+
+    fn ZoomAround(anchor: float64, factor: float64) {
+        let a: float64 = ClampF(anchor, 0.0, 1.0);
+        var f: float64 = factor;
+        if (f < 0.05) { f = 0.05; }
+        var span: float64 = self.ZoomTo - self.ZoomFrom;
+        if (span <= 0.0) { span = 1.0; }
+        var ns: float64 = span / f;
+        if (ns < MIN_SPAN) { ns = MIN_SPAN; }
+        if (ns > 1.0) { ns = 1.0; }
+        let anchorData: float64 = self.ZoomFrom + a * span;
+        let from: float64 = ClampF(anchorData - a * ns, 0.0, 1.0 - ns);
+        self.ZoomFrom = from;
+        self.ZoomTo = from + ns;
+        self.Dirty = true;
+    }
+
+    fn PanBy(deltaRatio: float64) {
+        let span: float64 = self.ZoomTo - self.ZoomFrom;
+        let from: float64 = ClampF(self.ZoomFrom + deltaRatio * span, 0.0, 1.0 - span);
+        self.ZoomFrom = from;
+        self.ZoomTo = from + span;
+        self.Dirty = true;
+    }
+
+    fn CalcPlot() -> Rect {
+        let pad: float64 = self.Style.Padding;
+        var w: float64 = self.Vp.W - pad - pad - GUTTER_LEFT - GUTTER_RIGHT;
+        var h: float64 = self.Vp.H - pad - pad - GUTTER_TOP - GUTTER_BOTTOM;
+        if (w < 1.0) { w = 1.0; }
+        if (h < 1.0) { h = 1.0; }
+        return MkRect(self.Vp.X + pad + GUTTER_LEFT, self.Vp.Y + pad + GUTTER_TOP, w, h);
+    }
+
+    fn ResolveVisible(n: int32) {
+        var from: float64 = self.ZoomFrom;
+        var to: float64 = self.ZoomTo;
+        if (from < 0.0) { from = 0.0; }
+        if (to > 1.0) { to = 1.0; }
+        if (to <= from) { from = 0.0; to = 1.0; }
+        self.ZoomFrom = from;
+        self.ZoomTo = to;
+        let last: float64 = (n as float64) - 1.0;
+        var start: int32 = Math.Floor(from * last) as int32;
+        var end: int32 = Math.Ceil(to * last) as int32;
+        if (start < 0) { start = 0; }
+        if (end > n - 1) { end = n - 1; }
+        if (end < start) { end = start; }
+        self.VisStart = start;
+        self.VisEnd = end;
+    }
+
+    fn ResolveScale() {
+        var lo: float64 = 0.0;
+        var hi: float64 = 0.0;
+        var has: bool = false;
+        if (self.YAxis.AutoScale) {
+            var si: int32 = 0;
+            while (si < self.Series.Len()) {
+                let s: Serie = self.Series.Get(si);
+                if (!s.Hidden) {
+                    if (s.Kind == CHART_CANDLE) {
+                        var i: int32 = self.VisStart;
+                        while (i <= self.VisEnd && i < s.High.Len()) {
+                            let hv: float64 = s.High.Get(i);
+                            let lv: float64 = s.Low.Get(i);
+                            if (!has) { lo = lv; hi = hv; has = true; }
+                            else {
+                                if (lv < lo) { lo = lv; }
+                                if (hv > hi) { hi = hv; }
+                            }
+                            i += 1;
+                        }
+                    } else {
+                        var j: int32 = self.VisStart;
+                        while (j <= self.VisEnd && j < s.Ys.Len()) {
+                            let v: float64 = s.Ys.Get(j);
+                            if (!has) { lo = v; hi = v; has = true; }
+                            else {
+                                if (v < lo) { lo = v; }
+                                if (v > hi) { hi = v; }
+                            }
+                            j += 1;
+                        }
+                        // Bars read against zero, so the baseline stays in view.
+                        if (s.Kind == CHART_BAR && has) {
+                            if (lo > 0.0) { lo = 0.0; }
+                            if (hi < 0.0) { hi = 0.0; }
+                        }
+                    }
+                }
+                si += 1;
+            }
+        } else {
+            lo = self.YAxis.Min;
+            hi = self.YAxis.Max;
+            has = true;
+        }
+        if (!has) { lo = 0.0; hi = 1.0; }
+        let sc: Scale = NiceScale(lo, hi, self.YAxis.SplitCount);
+        self.ScaleMin = sc.Min;
+        self.ScaleMax = sc.Max;
+        self.ScaleStep = sc.Step;
+    }
+
+    fn EmitGrid(ticks: int32) {
+        var i: int32 = 0;
+        while (i <= ticks) {
+            let v: float64 = self.ScaleMin + self.ScaleStep * (i as float64);
+            let y: float64 = ValueToY(self, v);
+            if (self.YAxis.ShowGrid) {
+                let g: Shape = NewShape(SHAPE_RECT, self.Style.Grid);
+                g.X = self.Plot.X;
+                g.Y = y;
+                g.W = self.Plot.W;
+                g.H = 1.0;
+                self.Shapes.Push(g);
+            }
+            let t: Shape = NewShape(SHAPE_TEXT, self.Style.Text);
+            t.Text = FormatNumber(v, self.YAxis.Decimals);
+            t.FontSize = self.Style.FontSize;
+            t.X = self.Plot.X - 54.0;
+            t.Y = y - self.Style.FontSize * 0.5;
+            t.W = 48.0;
+            self.Shapes.Push(t);
+            i += 1;
+        }
+    }
+
+    fn EmitXLabels() {
+        let vis: int32 = self.VisEnd - self.VisStart + 1;
+        if (vis <= 0) { return; }
+        var ticks: int32 = 6;
+        if (vis < ticks) { ticks = vis; }
+        var i: int32 = 0;
+        while (i < ticks) {
+            var idx: int32 = self.VisStart;
+            if (ticks > 1) { idx = self.VisStart + ((vis - 1) * i) / (ticks - 1); }
+            let t: Shape = NewShape(SHAPE_TEXT, self.Style.Text);
+            t.Text = ToString(idx);
+            t.FontSize = self.Style.FontSize;
+            t.X = BandToX(self, idx) - 18.0;
+            t.Y = self.Plot.Y + self.Plot.H + 6.0;
+            t.W = 36.0;
+            self.Shapes.Push(t);
+            i += 1;
+        }
+    }
+
+    fn EmitFrame() {
+        let bottom: Shape = NewShape(SHAPE_RECT, self.Style.Axis);
+        bottom.X = self.Plot.X;
+        bottom.Y = self.Plot.Y + self.Plot.H;
+        bottom.W = self.Plot.W;
+        bottom.H = 1.0;
+        self.Shapes.Push(bottom);
+        let left: Shape = NewShape(SHAPE_RECT, self.Style.Axis);
+        left.X = self.Plot.X - 1.0;
+        left.Y = self.Plot.Y;
+        left.W = 1.0;
+        left.H = self.Plot.H;
+        self.Shapes.Push(left);
+    }
+
+    fn EmitLine(s: Serie, color: int64) {
+        let bw: float64 = BandWidth(self);
+        let pts: List<float64> = List.New();
+        var i: int32 = self.VisStart;
+        while (i <= self.VisEnd && i < s.Ys.Len()) {
+            pts.Push(self.Plot.X + ((i - self.VisStart) as float64 + 0.5) * bw);
+            pts.Push(ValueToY(self, s.Ys.Get(i)));
+            i += 1;
+        }
+        if (pts.Len() < 4) { return; }
+        let sh: Shape = NewShape(SHAPE_POLYLINE, color);
+        sh.Width = s.Width;
+        sh.Pts = pts;
+        self.Shapes.Push(sh);
+    }
+
+    fn EmitBar(s: Serie, color: int64) {
+        let bw: float64 = BandWidth(self);
+        let zeroY: float64 = ValueToY(self, 0.0);
+        var i: int32 = self.VisStart;
+        while (i <= self.VisEnd && i < s.Ys.Len()) {
+            let cx: float64 = self.Plot.X + ((i - self.VisStart) as float64 + 0.5) * bw;
+            var w: float64 = bw * s.BarRatio;
+            if (w < 1.0) { w = 1.0; }
+            let y: float64 = ValueToY(self, s.Ys.Get(i));
+            var top: float64 = y;
+            var h: float64 = zeroY - y;
+            if (h < 0.0) { top = zeroY; h = -h; }
+            if (h < 1.0) { h = 1.0; }
+            let sh: Shape = NewShape(SHAPE_RECT, color);
+            sh.X = cx - w * 0.5;
+            sh.Y = top;
+            sh.W = w;
+            sh.H = h;
+            self.Shapes.Push(sh);
+            i += 1;
+        }
+    }
+
+    fn EmitCandle(s: Serie) {
+        let bw: float64 = BandWidth(self);
+        var i: int32 = self.VisStart;
+        while (i <= self.VisEnd && i < s.Close.Len()) {
+            let cx: float64 = self.Plot.X + ((i - self.VisStart) as float64 + 0.5) * bw;
+            var w: float64 = bw * s.BarRatio;
+            if (w < 2.0) { w = 2.0; }
+            let o: float64 = s.Open.Get(i);
+            let c: float64 = s.Close.Get(i);
+            let hi: float64 = s.High.Get(i);
+            let lo: float64 = s.Low.Get(i);
+            var color: int64 = CANDLE_DOWN;
+            if (c >= o) { color = CANDLE_UP; }
+            let wickTop: float64 = ValueToY(self, hi);
+            let wickBot: float64 = ValueToY(self, lo);
+            var wh: float64 = wickBot - wickTop;
+            if (wh < 1.0) { wh = 1.0; }
+            let wick: Shape = NewShape(SHAPE_RECT, color);
+            wick.X = cx - 0.5;
+            wick.Y = wickTop;
+            wick.W = 1.0;
+            wick.H = wh;
+            self.Shapes.Push(wick);
+            let bodyTop: float64 = ValueToY(self, Math.Max(o, c));
+            let bodyBot: float64 = ValueToY(self, Math.Min(o, c));
+            var bh: float64 = bodyBot - bodyTop;
+            if (bh < 1.5) { bh = 1.5; }
+            let body: Shape = NewShape(SHAPE_RECT, color);
+            body.X = cx - w * 0.5;
+            body.Y = bodyTop;
+            body.W = w;
+            body.H = bh;
+            self.Shapes.Push(body);
+            i += 1;
+        }
+    }
+
+    fn EmitScatter(s: Serie, color: int64) {
+        let bw: float64 = BandWidth(self);
+        var i: int32 = self.VisStart;
+        while (i <= self.VisEnd && i < s.Ys.Len()) {
+            let cx: float64 = self.Plot.X + ((i - self.VisStart) as float64 + 0.5) * bw;
+            let cy: float64 = ValueToY(self, s.Ys.Get(i));
+            let sh: Shape = NewShape(SHAPE_RECT, color);
+            sh.X = cx - 2.0;
+            sh.Y = cy - 2.0;
+            sh.W = 4.0;
+            sh.H = 4.0;
+            self.Shapes.Push(sh);
+            i += 1;
+        }
+    }
+
+    fn EmitSeries() {
+        var si: int32 = 0;
+        while (si < self.Series.Len()) {
+            let s: Serie = self.Series.Get(si);
+            if (!s.Hidden) {
+                let color: int64 = SerieColor(self, si);
+                if (s.Kind == CHART_LINE) { self.EmitLine(s, color); }
+                else if (s.Kind == CHART_BAR) { self.EmitBar(s, color); }
+                else if (s.Kind == CHART_CANDLE) { self.EmitCandle(s); }
+                else { self.EmitScatter(s, color); }
+            }
+            si += 1;
+        }
+    }
+
+    fn ComputeLayout() {
+        self.Shapes.Clear();
+        self.Plot = self.CalcPlot();
+        let n: int32 = PointCount(self);
+        if (n <= 0) { return; }
+        if (self.Plot.W <= 1.0 || self.Plot.H <= 1.0) { return; }
+        self.ResolveVisible(n);
+        self.ResolveScale();
+        var ticks: int32 = self.YAxis.SplitCount;
+        if (self.ScaleStep > 0.0) {
+            ticks = Math.Round((self.ScaleMax - self.ScaleMin) / self.ScaleStep) as int32;
+            if (ticks < 1) { ticks = 1; }
+            if (ticks > 40) { ticks = 40; }
+        }
+        self.EmitGrid(ticks);
+        self.EmitXLabels();
+        self.EmitSeries();
+        self.EmitFrame();
+        self.Dirty = false;
+    }
+}
+
+pub fn NewChart(w: float64, h: float64) -> Chart {
+    return new Chart {
+        Vp: MkRect(0.0, 0.0, w, h),
+        Style: ThemeDark(),
+        XAxis: DefaultCategoryAxis(),
+        YAxis: DefaultValueAxis(),
+        Series: List.New(),
+        Shapes: List.New(),
+        Plot: MkRect(0.0, 0.0, 0.0, 0.0),
+        ZoomFrom: 0.0,
+        ZoomTo: 1.0,
+        ScaleMin: 0.0,
+        ScaleMax: 1.0,
+        ScaleStep: 1.0,
+        VisStart: 0,
+        VisEnd: 0,
+        Dirty: true
+    };
+}
+
+// ---------------- Charts.Runtime : public wrappers ----------------
+
+pub fn SetTheme(ch: Chart, theme: Theme) {
+    ch.ApplyTheme(theme);
+}
+
+pub fn SetViewport(ch: Chart, x: float64, y: float64, w: float64, h: float64) {
+    ch.ApplyViewport(x, y, w, h);
+}
+
+pub fn LineSeries(ch: Chart, name: string, color: int64) -> int32 {
+    return ch.AddSerie(CHART_LINE, name, color);
+}
+
+pub fn BarSeries(ch: Chart, name: string, color: int64) -> int32 {
+    return ch.AddSerie(CHART_BAR, name, color);
+}
+
+pub fn CandleSeries(ch: Chart, name: string, color: int64) -> int32 {
+    return ch.AddSerie(CHART_CANDLE, name, color);
+}
+
+pub fn ScatterSeries(ch: Chart, name: string, color: int64) -> int32 {
+    return ch.AddSerie(CHART_SCATTER, name, color);
+}
+
+pub fn Push(ch: Chart, si: int32, x: float64, y: float64) -> bool {
+    return ch.PushPoint(si, x, y);
+}
+
+pub fn PushCandle(ch: Chart, si: int32, open: float64, high: float64, low: float64, close: float64) -> bool {
+    return ch.PushCandlePoint(si, open, high, low, close);
+}
+
+pub fn ClearData(ch: Chart) {
+    ch.ClearAllData();
+}
+
+pub fn PointCount(ch: Chart) -> int32 {
+    var n: int32 = 0;
+    var i: int32 = 0;
+    while (i < ch.Series.Len()) {
+        let s: Serie = ch.Series.Get(i);
+        var m: int32 = s.Xs.Len();
+        if (s.Kind == CHART_CANDLE && s.Close.Len() > m) { m = s.Close.Len(); }
+        if (m > n) { n = m; }
+        i += 1;
+    }
+    return n;
+}
+
+pub fn Layout(ch: Chart) {
+    ch.ComputeLayout();
+}
+
+pub fn ShapeCount(ch: Chart) -> int32 { return ch.Shapes.Len(); }
+
+fn CopyFloats(src: List<float64>) -> List<float64> {
+    let out: List<float64> = List.New();
+    var i: int32 = 0;
+    while (i < src.Len()) { out.Push(src.Get(i)); i += 1; }
+    return out;
+}
+
+// Copy-out accessor: returning the borrowed element itself would escape.
+pub fn ShapeAt(ch: Chart, i: int32) -> Shape {
+    if (i < 0 || i >= ch.Shapes.Len()) { return NewShape(SHAPE_RECT, 0); }
+    let src: Shape = ch.Shapes.Get(i);
+    return new Shape {
+        Kind: src.Kind, Color: src.Color, X: src.X, Y: src.Y, W: src.W, H: src.H,
+        Width: src.Width, FontSize: src.FontSize, Text: src.Text, Pts: CopyFloats(src.Pts)
+    };
+}
+
+pub fn ValueToY(ch: Chart, v: float64) -> float64 {
+    let span: float64 = ch.ScaleMax - ch.ScaleMin;
+    if (span <= 0.0) { return ch.Plot.Y + ch.Plot.H * 0.5; }
+    let t: float64 = (v - ch.ScaleMin) / span;
+    return ch.Plot.Y + ch.Plot.H * (1.0 - t);
+}
+
+pub fn BandWidth(ch: Chart) -> float64 {
+    let vis: int32 = ch.VisEnd - ch.VisStart + 1;
+    if (vis <= 0) { return ch.Plot.W; }
+    return ch.Plot.W / (vis as float64);
+}
+
+pub fn BandToX(ch: Chart, idx: int32) -> float64 {
+    let bw: float64 = BandWidth(ch);
+    return ch.Plot.X + ((idx - ch.VisStart) as float64 + 0.5) * bw;
+}
+
+// ---------------- Charts.Runtime.Component : data zoom ----------------
+
+pub fn SetZoom(ch: Chart, from: float64, to: float64) {
+    ch.SetZoomRange(from, to);
+}
+
+pub fn ResetZoom(ch: Chart) {
+    ch.ResetZoomRange();
+}
+
+pub fn ZoomAt(ch: Chart, anchor: float64, factor: float64) {
+    ch.ZoomAround(anchor, factor);
+}
+
+pub fn Pan(ch: Chart, deltaRatio: float64) {
+    ch.PanBy(deltaRatio);
+}
+
+// ---------------- Charts.Runtime.Component : tooltip ----------------
+
+fn EmptyTip() -> Tip {
+    return new Tip { Ok: false, Index: -1, X: 0.0, Y: 0.0, Value: 0.0, Label: "" };
+}
+
+pub fn TipAt(ch: Chart, px: float64, py: float64, serieIndex: int32) -> Tip {
+    if (px < ch.Plot.X || px > ch.Plot.X + ch.Plot.W) { return EmptyTip(); }
+    if (py < ch.Plot.Y || py > ch.Plot.Y + ch.Plot.H) { return EmptyTip(); }
+    let vis: int32 = ch.VisEnd - ch.VisStart + 1;
+    if (vis <= 0) { return EmptyTip(); }
+    let bw: float64 = BandWidth(ch);
+    var idx: int32 = ch.VisStart + ((px - ch.Plot.X) / bw) as int32;
+    if (idx < ch.VisStart) { idx = ch.VisStart; }
+    if (idx > ch.VisEnd) { idx = ch.VisEnd; }
+    var value: float64 = 0.0;
+    var label: string = "";
+    if (serieIndex >= 0 && serieIndex < ch.Series.Len()) {
+        let s: Serie = ch.Series.Get(serieIndex);
+        label = s.Name;
+        if (s.Kind == CHART_CANDLE) {
+            if (idx < s.Close.Len()) { value = s.Close.Get(idx); }
+        } else if (idx < s.Ys.Len()) {
+            value = s.Ys.Get(idx);
+        }
+    }
+    return new Tip {
+        Ok: true, Index: idx, X: BandToX(ch, idx), Y: ValueToY(ch, value),
+        Value: value, Label: label
+    };
+}

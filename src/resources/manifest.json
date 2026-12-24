@@ -1,6 +1,6 @@
 {
   "name": "blackengine-charts",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "kind": "engine-library",
   "entry": "src/Lib.wang",
   "namespace": "Charts.Runtime",
@@ -30,11 +30,12 @@
     "fixed-point-formatting",
     "multi-pane-scaling",
     "shared-x-window",
-    "per-pane-nice-scale"
+    "per-pane-nice-scale",
+    "secondary-right-axis",
+    "auto-lod-aggregation"
   ],
   "pending": [
     "animation",
-    "tooltip-pie-radar",
-    "secondary-y-axis-same-pane"
+    "tooltip-pie-radar"
   ]
 }

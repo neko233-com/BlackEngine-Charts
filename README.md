@@ -102,6 +102,18 @@ and emits a 9x9 swatch plus a label per visible serie; `AddMarkLine(v)` draws a
 1 px amber rule across the plot with the value printed at its left end (max 16,
 `ClearMarkLines()` to reset). Both work in cartesian and radial mode.
 
+**Secondary Y axis** — `SetSerieAxis(si, 1)` moves a serie onto the right-hand axis
+of its pane; that axis gets its own nice scale and its labels are drawn to the
+right of the plot, while the left axis keeps its own range and zero baseline.
+`AxisValueToY(ch, pane, axis, v)` maps either axis to pixels. Works per pane, so
+a MACD sub-pane can carry its own right axis.
+
+**Level of detail** — on by default (`SetLod(false)` to disable). When a visible
+band is thinner than a pixel, candles collapse into one aggregated OHLC column
+per pixel (open = first, close = last, high/low = extremes, so spikes survive)
+and line series sample one point per pixel column. 40k candles on 1280px go from
+80,018 shapes to 2,422 without changing what the user sees.
+
 **Axis / scale** — `NiceScale(min,max,splits)`, `ValueToY`, `BandToX`, `BandWidth`.
 Scales use Heckbert's 1/2/5/10 nice numbers (same family as XCharts), and bar /
 candle charts force the zero baseline into the visible range.
@@ -132,48 +144,37 @@ Colours are `0xAARRGGBB` in `int64` (int32 overflows on the high byte).
 ## Tests
 
 ```bash
-wang test          # 68 tests: scales, LTTB, geometry, zoom, tooltip, themes, resources
+wang test          # 86 tests: scales, LTTB, geometry, zoom, tooltip, themes, resources
 wang check src/Lib.wang
 ```
 
 ## Status
 
-0.3.0 (this commit): multi-pane subplots with per-pane scales and a shared X
-window, on top of 0.2.0's pie + donut, radar, legend, markLine and M1's line /
+0.4.0 (this commit): secondary right Y axis per pane and automatic pixel-level
+LOD aggregation, on top of 0.3.0's multi-pane subplots (per-pane scales, shared X
+window), 0.2.0's pie + donut, radar, legend, markLine and M1's line /
 bar / candle / scatter, nice scales, categorical X, LTTB decimation, data zoom +
 pan + zoom-at-anchor, tooltip hit-testing, dark / light themes, manifest
 validation.
 
-Not yet: animation, tooltip for pie/radar, second Y axis inside one pane.
-Tracked in `src/resources/manifest.json` → `pending`.
+Not yet: animation, tooltip for pie/radar. Tracked in
+`src/resources/manifest.json` → `pending`.
 
 ## Benchmarks
 
-`wang run bench/Bench.wang` (interpreter) vs `wang build-bin bench/Bench.wang`
-(AOT native), Mac mini M-series, 1280x720 chart:
+`wang build-bin bench/Bench.wang` (AOT native, plugins on), Mac mini M-series:
 
-| case | AOT | VM |
+| case | shapes | layout |
 | --- | --- | --- |
-| 40k candles, 1 pane → 80,018 shapes | 18 ms | 515 ms |
-| 40k candles + 40k volume bars, 2 panes → 120,030 shapes | 17 ms | 741 ms |
-| 200 layouts of a 2k-point 2-pane chart | 75 ms (375 us each) | 5 min 16 s (26 ms each) |
-| LTTB 500k → 2k points | 5 ms | 910 ms |
+| 40k candles, 1280x720, LOD on | 2,422 | 1 ms |
+| 40k candles, same, LOD off | 80,018 | 6 ms |
+| 40k candles + 40k volume bars, 2 panes | 42,434 | 12 ms |
+| 2k candles + pct band, dual axis, 2 panes, 200 layouts | 4,042 | 76 ms (380 us each) |
+| LTTB 500k → 2k points | — | 5 ms |
 
-The shape stream is the cost centre: layout is linear in shapes, so decimate or
-zoom before laying out a 40k-point series on a 1280 px canvas — 1280 px cannot
-show 40k candles anyway (each would be 0.03 px wide).
+`wang run bench/Bench.wang` (interpreter) is 25-40x slower on the same cases —
+ship AOT.
 
-## Ownership notes (Wang)
-
-Three rules bit this library during development, worth knowing before editing:
-
-1. mutating through a read-only borrowed parameter (`ch.Series.Push(s)`,
-   `ch.Dirty = true`) is `E_BORROW_WRITE` — push mutations down into `Chart`
-   methods and keep free functions as forwarding shims;
-2. storing a borrowed parameter in a field (`self.Style = t`) is
-   `E_BORROW_ESCAPE` — copy field by field into a freshly allocated object;
-3. returning a borrowed list element (`return ch.Shapes.Get(i)`) is also
-   `E_BORROW_ESCAPE` — copy out, see `ShapeAt`.
-
-Value `struct`s only accept int / float32 / POD fields and cannot live inside a
-class, so geometry types (`Rect`, `Shape`) are classes.
+Layout is linear in emitted shapes, and shape count is now bounded by the pixel
+width of the plot rather than by how many points you fed in, so a 40k-tick
+series costs the same as a 2k one.

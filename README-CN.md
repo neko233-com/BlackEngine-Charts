@@ -93,6 +93,14 @@ if (tip.Ok) { /* tip.Index / tip.X / tip.Y / tip.Value / tip.Label */ }
 9×9 色块加名称；`AddMarkLine(v)` 在对应值处横贯一条 1 px 琥珀色标线并在左端写数值
 （最多 16 条，`ClearMarkLines()` 清空）。笛卡尔与径向模式都生效。
 
+**第二 Y 轴** — `SetSerieAxis(si, 1)` 把系列挪到该子图右侧轴；右轴独立算 nice 刻度，
+标签画在绘图区右侧，左轴保持自己的范围与 0 基线。`AxisValueToY(ch, pane, axis, v)`
+可把任一轴的值映射成像素。按子图生效，所以 MACD 子图也能有独立右轴。
+
+**自动 LOD** — 默认开启（`SetLod(false)` 关闭）。当可见带宽小于 1 px 时，K 线按像素列
+聚合成一根 OHLC 柱（open 取首根、close 取末根、high/low 取极值，尖峰不会丢），折线按
+像素列每列取一点。1280 px 画布上 4 万根 K 线从 80,018 个 Shape 降到 2,422 个，观感不变。
+
 **轴与刻度** — `NiceScale(min,max,splits)`、`ValueToY`、`BandToX`、`BandWidth`。
 刻度用 Heckbert 的 1/2/5/10 nice number（与 XCharts 同族）；柱状图与 K 线强制
 把 0 基线纳入可视区间，负值柱从零轴向下长。
@@ -122,46 +130,33 @@ if (tip.Ok) { /* tip.Index / tip.X / tip.Y / tip.Value / tip.Label */ }
 ## 测试
 
 ```bash
-wang test          # 68 个用例：刻度、LTTB、几何、缩放、tooltip、主题、资源
+wang test          # 86 个用例：刻度、LTTB、几何、缩放、tooltip、主题、资源
 wang check src/Lib.wang
 ```
 
 ## 现状
 
-0.3.0（本次提交）：多子图（每子图独立刻度、共用 X 窗口），在 0.2.0 的
+0.4.0（本次提交）：子图内第二右轴 + 像素级自动 LOD 聚合，在 0.3.0 的多子图
+（每子图独立刻度、共用 X 窗口）、0.2.0 的
 饼图 + 环形图、雷达图、图例、标线，以及 M1 的折线 / 柱状 / K 线 / 散点、
 nice 刻度、类目 X 轴、LTTB 抽稀、dataZoom + pan + 锚点缩放、tooltip 命中、
 深/浅主题、资源清单校验之上。
 
-未做：动画、饼图与雷达的 tooltip、同子图内第二 Y 轴。
-见 `src/resources/manifest.json` 的 `pending`。
+未做：动画、饼图与雷达的 tooltip。见 `src/resources/manifest.json` 的 `pending`。
 
 ## 实测性能
 
-`wang run bench/Bench.wang`（解释器）对比 `wang build-bin bench/Bench.wang`（AOT 原生），
-Mac mini M 系列，1280×720 画布：
+`wang build-bin bench/Bench.wang`（AOT 原生，plugins on），Mac mini M 系列：
 
-| 场景 | AOT | 解释器 |
+| 场景 | Shape 数 | 耗时 |
 | --- | --- | --- |
-| 4 万根 K 线，单子图 → 80,018 个 Shape | 18 ms | 515 ms |
-| 4 万 K 线 + 4 万成交量柱，双子图 → 120,030 个 Shape | 17 ms | 741 ms |
-| 2 千点双子图连续 200 次 Layout | 75 ms（每次 375 us） | 5 min 16 s（每次 26 ms） |
-| LTTB 50 万点 → 2 千点 | 5 ms | 910 ms |
+| 4 万根 K 线，1280×720，LOD 开 | 2,422 | 1 ms |
+| 同上，LOD 关 | 80,018 | 6 ms |
+| 4 万 K 线 + 4 万成交量柱，双子图 | 42,434 | 12 ms |
+| 2 千 K 线 + 百分比带，双轴双子图，连做 200 次 Layout | 4,042 | 76 ms（每次 380 us） |
+| LTTB 50 万点 → 2 千点 | — | 5 ms |
 
-开销中心是 Shape 流：Layout 与 Shape 数线性相关，所以 4 万点不要直接画满 1280 px
-（每根 0.03 px 宽，视觉上无意义），先 Decimate 或先缩放。
+`wang run bench/Bench.wang`（解释器）在同样场景慢 25~40 倍，上线请用 AOT。
 
-## Wang 所有权坑（改代码前先看）
-
-1. 通过只读借用参数改内部状态（`ch.Series.Push(s)`、`ch.Dirty = true`）报
-   `E_BORROW_WRITE`——把变更下沉成 `Chart` 的成员方法，自由函数只做转发；
-2. 把借用参数存进字段（`self.Style = t`）报 `E_BORROW_ESCAPE`——逐字段复制到
-   新对象里再存；
-3. 直接返回列表元素（`return ch.Shapes.Get(i)`）同样报 `E_BORROW_ESCAPE`——
-   见 `ShapeAt` 的拷贝返回。
-
-值类型 `struct` 只允许 int / float32 / POD 字段，且不能作为 class 字段，所以
-几何类型（`Rect`、`Shape`）用 class。
-
-另外：Wang 字符串不支持 `\"` 转义，JSON 一律用 `r#"..."#` 原始字符串；wang-json
-不接受浮点字面量（`11.0` 会 parse 失败），资源 JSON 里数字用整数。
+Layout 与输出 Shape 数线性相关，而现在 Shape 数由绘图区像素宽度决定，不再由喂进多少点
+决定：4 万点的序列和 2 千点的序列开销一样。

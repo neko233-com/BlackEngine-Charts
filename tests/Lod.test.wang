@@ -1,0 +1,176 @@
+import "../src/Lib.wang" as ch;
+
+fn DenseCandles(n: int32, w: float64) -> ch.Chart {
+    let c = ch.NewChart(w, 400.0);
+    let si: int32 = ch.CandleSeries(c, "price", 0);
+    var i: int32 = 0;
+    while (i < n) {
+        let base: float64 = 100.0 + Math.Sin(i as float64 * 0.01) * 5.0;
+        ch.PushCandle(c, si, base, base + 1.5, base - 1.5, base + 0.4);
+        i += 1;
+    }
+    return c;
+}
+
+fn DenseLine(n: int32, w: float64) -> ch.Chart {
+    let c = ch.NewChart(w, 400.0);
+    let si: int32 = ch.LineSeries(c, "price", 0);
+    var i: int32 = 0;
+    while (i < n) {
+        ch.Push(c, si, i as float64, Math.Sin(i as float64 * 0.01) * 50.0);
+        i += 1;
+    }
+    return c;
+}
+
+fn CountKind(c: ch.Chart, kind: int64) -> int32 {
+    var n: int32 = 0;
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Kind == kind) { n += 1; }
+        i += 1;
+    }
+    return n;
+}
+
+fn PolylineOf(c: ch.Chart, color: int64) -> ch.Shape {
+    var out: ch.Shape = ch.ShapeAt(c, 0);
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Kind == ch.SHAPE_POLYLINE && s.Color == color) { return s; }
+        i += 1;
+    }
+    return out;
+}
+
+@Test
+fn DenseCandlesCollapseToOneColumnPerPixel() {
+    let c = DenseCandles(40000, 600.0);
+    ch.Layout(c);
+    let cols: float64 = c.Plot.W;
+    Assert((ch.ShapeCount(c) as float64) < (cols + 4.0) * 2.0 + 60.0);
+    Assert(ch.ShapeCount(c) < 1400);
+}
+
+@Test
+fn LodCanBeDisabledForRawGeometry() {
+    let c = DenseCandles(40000, 600.0);
+    ch.SetLod(c, false);
+    ch.Layout(c);
+    Assert(ch.ShapeCount(c) > 80000);
+    AssertEq(CountKind(c, ch.SHAPE_RECT) > 80000, true);
+}
+
+@Test
+fn AggregatedCandlesStayInsideThePlot() {
+    let c = DenseCandles(40000, 600.0);
+    ch.Layout(c);
+    let top: float64 = c.Plot.Y;
+    let bottom: float64 = c.Plot.Y + c.Plot.H;
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Kind == ch.SHAPE_RECT && s.W <= 1.0) {
+            Assert(s.Y >= top - 1.0);
+            Assert(s.Y + s.H <= bottom + 1.0);
+            Assert(s.X >= c.Plot.X - 1.0);
+            Assert(s.X <= c.Plot.X + c.Plot.W + 1.0);
+        }
+        i += 1;
+    }
+}
+
+@Test
+fn AggregatedCandlesPreserveHighLowExtremes() {
+    let c = ch.NewChart(200.0, 400.0);
+    let si: int32 = ch.CandleSeries(c, "p", 0);
+    var i: int32 = 0;
+    while (i < 300) {
+        ch.PushCandle(c, si, 10.0, 10.6, 9.6, 10.2);
+        i += 1;
+    }
+    // spikes that must survive aggregation
+    ch.PushCandle(c, si, 10.2, 14.0, 10.0, 10.4);
+    ch.PushCandle(c, si, 10.4, 10.6, 6.0, 6.4);
+    ch.Layout(c);
+    var rows: int32 = 0;
+    var minY: float64 = 1e9;
+    var maxY: float64 = -1e9;
+    var i2: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i2 < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i2);
+        if (s.Kind == ch.SHAPE_RECT && s.W <= 1.0 && s.H > 2.0) {
+            rows += 1;
+            if (s.Y < minY) { minY = s.Y; }
+            if (s.Y + s.H > maxY) { maxY = s.Y + s.H; }
+        }
+        i2 += 1;
+    }
+    Assert(rows >= 2);
+    // 6..14 data range must cover most of the pane height
+    Assert(maxY - minY >= c.Plot.H * 0.6);
+}
+
+fn Nearish(a: float64, b: float64, eps: float64) -> bool {
+    var d: float64 = a - b;
+    if (d < 0.0) { d = -d; }
+    return d <= eps;
+}
+
+@Test
+fn SparseCandleChartKeepsOneCandlePerPoint() {
+    let c = DenseCandles(40, 600.0);
+    ch.Layout(c);
+    AssertEq(CountKind(c, ch.SHAPE_RECT) >= 80, true);
+    Assert(ch.ShapeCount(c) < 200);
+}
+
+@Test
+fn DenseLineSamplesOnePointPerColumn() {
+    let c = DenseLine(40000, 600.0);
+    ch.Layout(c);
+    let poly: ch.Shape = PolylineOf(c, ch.ThemeDark().Series.Get(0));
+    Assert((poly.Pts.Len() as float64) <= (c.Plot.W + 2.0) * 2.0);
+    Assert((poly.Pts.Len() as float64) >= 100.0);
+}
+
+@Test
+fn DenseLineKeepsBothEnds() {
+    let c = DenseLine(40000, 600.0);
+    ch.Layout(c);
+    let poly: ch.Shape = PolylineOf(c, ch.ThemeDark().Series.Get(0));
+    Assert(Nearish(poly.Pts.Get(0), c.Plot.X + 0.5, 1e-6));
+    Assert(poly.Pts.Get(poly.Pts.Len() - 2) <= c.Plot.X + c.Plot.W + 0.5);
+}
+
+@Test
+fn ZoomingInRestoresFullDetail() {
+    let c = ch.NewChart(600.0, 400.0);
+    let si: int32 = ch.CandleSeries(c, "price", 0);
+    var i: int32 = 0;
+    while (i < 3000) {
+        let base: float64 = 100.0 + Math.Sin(i as float64 * 0.05) * 5.0;
+        ch.PushCandle(c, si, base, base + 1.5, base - 1.5, base + 0.4);
+        i += 1;
+    }
+    ch.SetZoom(c, 0.0, 0.02);
+    ch.Layout(c);
+    let vis: int32 = c.VisEnd - c.VisStart + 1;
+    Assert(vis <= 80);
+    // 61 candles over ~530px -> bands wider than 1px -> raw path, 2 shapes each
+    Assert(ch.ShapeCount(c) >= vis * 2);
+}
+
+@Test
+fn LodStateDefaultsOn() {
+    let c = ch.NewChart(100.0, 100.0);
+    Assert(c.Lod);
+    ch.SetLod(c, false);
+    Assert(!c.Lod);
+}

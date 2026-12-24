@@ -6,6 +6,9 @@ fn main() {
     BenchCandles("candles 40k + volume 40k, 2 panes", 40000, true);
     BenchLayoutLoop("layout x200 (2k points, 2 panes)", 2000, 200);
     BenchDecimate("LTTB 500k -> 2k", 500000, 2000);
+    BenchDense("40k candles, 1280px, LOD on", 40000, 1280.0, true);
+    BenchDense("40k candles, 1280px, LOD off", 40000, 1280.0, false);
+    BenchDual("2k candles + pct band, dual axis, 2 panes", 2000);
 }
 
 fn BenchCandles(label: string, n: int32, sub: bool) {
@@ -56,6 +59,52 @@ fn BenchLayoutLoop(label: string, n: int32, iters: int32) {
     let ms: int64 = Time.NowMs() - t0;
     Io.Println(label);
     Io.Println("  " + ToString(iters) + " layouts: " + ToString(ms) + " ms  (" + ToString(ms * 1000 / iters) + " us/layout)");
+}
+
+fn BenchDense(label: string, n: int32, w: float64, lod: bool) {
+    let c = ch.NewChart(w, 720.0);
+    let price: int32 = ch.CandleSeries(c, "price", 0);
+    var i: int32 = 0;
+    while (i < n) {
+        let base: float64 = 100.0 + Math.Sin(i as float64 * 0.01) * 5.0;
+        ch.PushCandle(c, price, base, base + 1.5, base - 1.5, base + 0.4);
+        i += 1;
+    }
+    ch.SetLod(c, lod);
+    let t0: int64 = Time.NowMs();
+    ch.Layout(c);
+    let ms: int64 = Time.NowMs() - t0;
+    Io.Println(label);
+    Io.Println("  shapes: " + ToString(ch.ShapeCount(c)) + "  layout: " + ToString(ms) + " ms");
+}
+
+fn BenchDual(label: string, n: int32) {
+    let c = ch.NewChart(1280.0, 720.0);
+    let price: int32 = ch.CandleSeries(c, "price", 0);
+    let pct: int32 = ch.LineSeries(c, "pct", 0xFFFFB020);
+    ch.SetSerieAxis(c, pct, 1);
+    let sub: int32 = ch.AddPane(c, 0.35);
+    let vol: int32 = ch.BarSeries(c, "volume", 0xFF3366FF);
+    ch.SetSeriePane(c, vol, sub);
+    var i: int32 = 0;
+    while (i < n) {
+        let base: float64 = 100.0 + Math.Sin(i as float64 * 0.02) * 5.0;
+        ch.PushCandle(c, price, base, base + 1.5, base - 1.5, base + 0.4);
+        ch.Push(c, pct, i as float64, (i % 200) as float64);
+        ch.Push(c, vol, i as float64, 1000.0 + (i % 900) as float64);
+        i += 1;
+    }
+    ch.Layout(c);
+    let t0: int64 = Time.NowMs();
+    var k: int32 = 0;
+    while (k < 200) {
+        ch.SetZoom(c, 0.1, 0.9);
+        ch.Layout(c);
+        k += 1;
+    }
+    let ms: int64 = Time.NowMs() - t0;
+    Io.Println(label);
+    Io.Println("  200 layouts: " + ToString(ms) + " ms  (" + ToString(ms * 1000 / 200) + " us/layout)  shapes: " + ToString(ch.ShapeCount(c)));
 }
 
 fn BenchDecimate(label: string, n: int32, threshold: int32) {

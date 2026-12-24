@@ -130,7 +130,7 @@ if (tip.Ok) { /* tip.Index / tip.X / tip.Y / tip.Value / tip.Label */ }
 ## 测试
 
 ```bash
-wang test          # 108 个用例：刻度、LTTB、几何、缩放、tooltip、标签、
+wang test          # 116 个用例：刻度、LTTB、几何、缩放、tooltip、标签、
                    # 动画、SVG 导出、多子图、双轴、LOD、主题、资源
 wang check src/Lib.wang
 ```
@@ -164,6 +164,31 @@ ch.SetSerieLabels(chart, radarSerie, axes);     // 整组
 `PieTipAt(px,py,serie)` 在环内做角度命中，返回 `Ok/Index/Value/Label`（百分比）；
 `RadarTipAt(px,py,serie)` 取夹角最近的轴（半径 15% 内有效）。
 
+## 平滑线 / 面积填充 / 堆叠柱
+
+```wang
+ch.SetSmooth(chart, serie, 1.0);   // Catmull-Rom 重采样，0 = 直线折线
+ch.SetArea(chart, serie, true);    // 半透明填充到零轴/基线
+ch.SetStack(chart, serieA, 0);     // 同一个 stack id 即堆叠，刻度按总和算
+ch.SetStack(chart, serieB, 0);
+```
+
+平滑每段重采样 2~8 个子段（够手机宽度用，不多画），并把三次曲线的溢出夹回刻度区间，
+不会戳出绘图区。堆叠柱按声明顺序累加，且始终把 0 基线留在视野内，所以成交量/MACD
+这类正负混合的子图也能直接堆。
+
+## 仪表盘
+
+```wang
+ch.SetGauge(chart, 0.0, 100.0, 210.0, -30.0);  // min, max, 起角, 止角
+ch.SetGaugeWidth(chart, 18.0);
+let si = ch.GaugeSeries(chart, "RSI", 0xFF4C9AFF);
+ch.Push(chart, si, 0.0, 62.0);
+```
+
+画马蹄形轨道（默认 240 度）、刻度点、随 `Progress` 扫动的数值弧，中心是大号数值 +
+系列名。数值自动夹在 `[min,max]`，几何按画布自适应。
+
 ## SVG 导出
 
 `src/Svg.wang` 的 `ToSvg(chart) -> string` 把 Shape 流写成独立 `.svg`（rect /
@@ -176,7 +201,10 @@ wang run tools/Samples.wang     # 产出 samples/*.svg 与 samples/index.html
 
 ## 现状
 
-0.5.0（本次提交）：动画状态机 + 全系列缓动入场、饼图/雷达 tooltip、条目标签、
+0.6.0（本次提交）：Catmull-Rom 平滑线、面积填充、堆叠柱、带扫动动画的仪表盘 ——
+补完金融教学 app 目标下的 XCharts Pro 功能清单。
+
+0.5.0：动画状态机 + 全系列缓动入场、饼图/雷达 tooltip、条目标签、
 文字对齐、右轴动态留白、SVG 导出适配器与可跑样例画廊，在 0.4.0 的第二右轴 +
 自动 LOD、0.3.0 的多子图、0.2.0 的饼图/环形图 + 雷达 + 图例 + 标线，以及 M1 的
 折线 / 柱状 / K 线 / 散点、nice 刻度、类目 X 轴、LTTB 抽稀、dataZoom + pan +

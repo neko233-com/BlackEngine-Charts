@@ -1,6 +1,6 @@
 {
   "name": "blackengine-charts",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "kind": "engine-library",
   "entry": "src/Lib.wang",
   "namespace": "Charts.Runtime",
@@ -10,7 +10,8 @@
     "candle",
     "scatter",
     "pie",
-    "radar"
+    "radar",
+    "gauge"
   ],
   "capabilities": [
     "nice-scale-axis",
@@ -42,7 +43,11 @@
     "item-labels",
     "svg-export",
     "text-alignment",
-    "dynamic-right-gutter"
+    "dynamic-right-gutter",
+    "smooth-line",
+    "area-fill",
+    "stacked-bars",
+    "gauge-arc"
   ],
   "pending": []
 }

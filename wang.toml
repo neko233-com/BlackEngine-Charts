@@ -1,6 +1,6 @@
 [package]
 name = "blackengine-charts"
-version = "0.5.0"
+version = "0.6.0"
 entry = "src/Lib.wang"
 description = "Engine-grade charting runtime for BlackEngine (XCharts-aligned): axes with nice scales, line/bar/candlestick geometry, data zoom, tooltip hit-testing, LTTB decimation, renderer-agnostic shape output"
 authors = ["Neko"]

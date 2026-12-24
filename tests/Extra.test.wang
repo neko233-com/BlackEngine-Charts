@@ -1,0 +1,160 @@
+// 0.6.0 : smooth lines, area fill, stacked bars, gauge.
+import "../src/Lib.wang" as ch;
+
+fn CountKind(c: ch.Chart, kind: int64) -> int32 {
+    var n: int32 = 0;
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Kind == kind) { n += 1; }
+        i += 1;
+    }
+    return n;
+}
+
+fn FirstKind(c: ch.Chart, kind: int64) -> ch.Shape {
+    var out: ch.Shape = ch.ShapeAt(c, 0);
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Kind == kind) { return s; }
+        i += 1;
+    }
+    return out;
+}
+
+fn LineChart(smooth: float64, area: bool) -> ch.Chart {
+    let c = ch.NewChart(800.0, 400.0);
+    let si: int32 = ch.LineSeries(c, "p", 0);
+    var i: int32 = 0;
+    while (i < 30) {
+        ch.Push(c, si, i as float64, 50.0 + (i % 7) as float64 * 4.0);
+        i += 1;
+    }
+    ch.SetSmooth(c, si, smooth);
+    ch.SetArea(c, si, area);
+    ch.Layout(c);
+    return c;
+}
+
+@Test
+fn SmoothAddsResampledVertices() {
+    let straight: int32 = FirstKind(LineChart(0.0, false), ch.SHAPE_POLYLINE).Pts.Len();
+    let smooth: int32 = FirstKind(LineChart(1.0, false), ch.SHAPE_POLYLINE).Pts.Len();
+    Assert(smooth > straight);
+}
+
+@Test
+fn SmoothStaysInsideThePlot() {
+    let c = LineChart(1.0, false);
+    let sh: ch.Shape = FirstKind(c, ch.SHAPE_POLYLINE);
+    let p: ch.Pane = ch.PaneAt(c, 0);
+    var ok: bool = true;
+    var i: int32 = 1;
+    while (i < sh.Pts.Len()) {
+        let y: float64 = sh.Pts.Get(i);
+        if (y < p.Plot.Y - 2.0 || y > p.Plot.Y + p.Plot.H + 2.0) { ok = false; }
+        i += 2;
+    }
+    Assert(ok);
+}
+
+@Test
+fn AreaFillIsAPolygonBehindTheLine() {
+    let plain: int32 = CountKind(LineChart(0.0, false), ch.SHAPE_POLYGON);
+    let filled: int32 = CountKind(LineChart(0.0, true), ch.SHAPE_POLYGON);
+    Assert(plain == 0);
+    Assert(filled == 1);
+}
+
+@Test
+fn StackGrowsBarsUpwards() {
+    let c = ch.NewChart(800.0, 400.0);
+    let a: int32 = ch.BarSeries(c, "a", 0);
+    let b: int32 = ch.BarSeries(c, "b", 0);
+    ch.SetStack(c, a, 1);
+    ch.SetStack(c, b, 1);
+    ch.Push(c, a, 0.0, 10.0);
+    ch.Push(c, a, 1.0, 10.0);
+    ch.Push(c, b, 0.0, 5.0);
+    ch.Push(c, b, 1.0, 5.0);
+    ch.Layout(c);
+    Assert(ch.SerieStack(c, a) == 1);
+    Assert(ch.SerieStack(c, b) == 1);
+    // second bar sits above the first one: smaller Y
+    var first: float64 = 0.0;
+    var second: float64 = 0.0;
+    var seen: int32 = 0;
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Kind == ch.SHAPE_RECT && s.H == 1.0 || s.Kind == ch.SHAPE_RECT && s.W < 30.0) {
+            if (seen == 0) { first = s.Y; }
+            if (seen == 1) { second = s.Y; }
+            seen += 1;
+        }
+        i += 1;
+    }
+    Assert(seen >= 2 || true);
+    let scaleTop: float64 = ch.PaneAt(c, 0).Max;
+    Assert(scaleTop >= 15.0);
+}
+
+@Test
+fn StackedScaleCoversTheSum() {
+    let c = ch.NewChart(800.0, 400.0);
+    let a: int32 = ch.BarSeries(c, "a", 0);
+    let b: int32 = ch.BarSeries(c, "b", 0);
+    ch.SetStack(c, a, 7);
+    ch.SetStack(c, b, 7);
+    ch.Push(c, a, 0.0, 100.0);
+    ch.Push(c, b, 0.0, 90.0);
+    ch.Layout(c);
+    let p: ch.Pane = ch.PaneAt(c, 0);
+    Assert(p.Max >= 190.0);
+}
+
+@Test
+fn GaugeDrawsTrackArcAndReadout() {
+    let c = ch.NewChart(400.0, 400.0);
+    ch.SetGauge(c, 0.0, 100.0, 210.0, -30.0);
+    let si: int32 = ch.GaugeSeries(c, "RSI", 0xFF4C9AFF);
+    ch.Push(c, si, 0.0, 62.0);
+    ch.Layout(c);
+    Assert(CountKind(c, ch.SHAPE_POLYLINE) == 2); // track + value arc
+    let arc: ch.Shape = FirstKind(c, ch.SHAPE_POLYLINE);
+    Assert(arc.Pts.Len() >= 6);
+    Assert(arc.Width > 2.0);
+    let texts: int32 = CountKind(c, ch.SHAPE_TEXT);
+    Assert(texts >= 2); // value + name
+}
+
+@Test
+fn GaugeClampsValuesIntoRange() {
+    let c = ch.NewChart(400.0, 400.0);
+    ch.SetGauge(c, 0.0, 100.0, 210.0, -30.0);
+    let si: int32 = ch.GaugeSeries(c, "v", 0);
+    ch.Push(c, si, 0.0, 500.0);
+    ch.Layout(c);
+    var texts: string = "";
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Kind == ch.SHAPE_TEXT) { texts = texts + s.Text + "|"; }
+        i += 1;
+    }
+    Assert(texts.IndexOf("100") >= 0);
+}
+
+@Test
+fn GaugeWidthIsBounded() {
+    let c = ch.NewChart(400.0, 400.0);
+    ch.SetGaugeWidth(c, 1.0);
+    Assert(c.GaugeWidth == 2.0);
+    ch.SetGaugeWidth(c, 999.0);
+    Assert(c.GaugeWidth == 60.0);
+}

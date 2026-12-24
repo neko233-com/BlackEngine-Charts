@@ -8,9 +8,12 @@ fn main() {
     Write("samples/macd_dual_axis.svg", MacdDualAxis());
     Write("samples/pie_donut.svg", PieDonut());
     Write("samples/radar.svg", Radar());
+    Write("samples/area_smooth.svg", AreaSmooth());
+    Write("samples/stacked_bars.svg", StackedBars());
+    Write("samples/gauge.svg", Gauge());
     AnimFrames();
     Write("samples/index.html", Index());
-    Io.Println("samples written: kline_volume, macd_dual_axis, pie_donut, radar, anim_t0/40/100, index.html");
+    Io.Println("samples written: kline_volume, macd_dual_axis, pie_donut, radar, area_smooth, stacked_bars, gauge, anim_t0/40/100, index.html");
 }
 
 fn Write(path: string, text: string) {
@@ -111,6 +114,56 @@ fn Radar() -> string {
     return svg.ToSvg(c);
 }
 
+fn AreaSmooth() -> string {
+    let c = ch.NewChart(900.0, 460.0);
+    ch.SetLegend(c, true);
+    let a: int32 = ch.LineSeries(c, "revenue", 0xFF4C9AFF);
+    let b: int32 = ch.LineSeries(c, "cost", 0xFFF97066);
+    ch.SetSmooth(c, a, 1.0);
+    ch.SetSmooth(c, b, 1.0);
+    ch.SetArea(c, a, true);
+    ch.SetArea(c, b, true);
+    var i: int32 = 0;
+    while (i < 36) {
+        let t: float64 = i as float64;
+        ch.Push(c, a, t, 60.0 + Math.Sin(t * 0.22) * 18.0 + t * 0.6);
+        ch.Push(c, b, t, 40.0 + Math.Cos(t * 0.18) * 10.0 + t * 0.45);
+        i += 1;
+    }
+    ch.Layout(c);
+    return svg.ToSvg(c);
+}
+
+fn StackedBars() -> string {
+    let c = ch.NewChart(900.0, 460.0);
+    ch.SetLegend(c, true);
+    let core: int32 = ch.BarSeries(c, "core", 0xFF4C9AFF);
+    let growth: int32 = ch.BarSeries(c, "growth", 0xFF32D583);
+    let hedge: int32 = ch.BarSeries(c, "hedge", 0xFFFFB020);
+    ch.SetStack(c, core, 0);
+    ch.SetStack(c, growth, 0);
+    ch.SetStack(c, hedge, 0);
+    var i: int32 = 0;
+    while (i < 12) {
+        let t: float64 = i as float64;
+        ch.Push(c, core, t, 30.0 + Math.Sin(t * 0.5) * 6.0);
+        ch.Push(c, growth, t, 14.0 + Math.Cos(t * 0.7) * 8.0);
+        ch.Push(c, hedge, t, 6.0 + Math.Sin(t * 1.1) * 4.0);
+        i += 1;
+    }
+    ch.Layout(c);
+    return svg.ToSvg(c);
+}
+
+fn Gauge() -> string {
+    let c = ch.NewChart(420.0, 420.0);
+    ch.SetGauge(c, 0.0, 100.0, 210.0, -30.0);
+    let si: int32 = ch.GaugeSeries(c, "RSI", 0xFF4C9AFF);
+    ch.Push(c, si, 0.0, 62.0);
+    ch.Layout(c);
+    return svg.ToSvg(c);
+}
+
 fn AnimFrames() {
     let c = ch.NewChart(640.0, 360.0);
     let price: int32 = ch.CandleSeries(c, "price", 0);
@@ -139,6 +192,9 @@ fn Index() -> string {
     names.Push("macd_dual_axis");
     names.Push("pie_donut");
     names.Push("radar");
+    names.Push("area_smooth");
+    names.Push("stacked_bars");
+    names.Push("gauge");
     names.Push("anim_t0");
     names.Push("anim_t40");
     names.Push("anim_t100");

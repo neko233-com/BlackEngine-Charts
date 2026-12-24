@@ -24,6 +24,7 @@ pub let CHART_CANDLE: int64 = 2;
 pub let CHART_SCATTER: int64 = 3;
 pub let CHART_PIE: int64 = 4;
 pub let CHART_RADAR: int64 = 5;
+pub let CHART_GAUGE: int64 = 6;
 
 pub let AXIS_VALUE: int64 = 0;
 pub let AXIS_CATEGORY: int64 = 1;
@@ -111,6 +112,9 @@ pub class Serie {
     BarRatio: float64;
     Hidden: bool;
     Labels: List<string>;
+    Smooth: float64;
+    Area: bool;
+    Stack: int32;
 }
 
 pub class Shape {
@@ -385,6 +389,11 @@ class Chart {
     PieInner: float64;
     PieStart: float64;
     RadarRings: int32;
+    GaugeMin: float64;
+    GaugeMax: float64;
+    GaugeStartDeg: float64;
+    GaugeEndDeg: float64;
+    GaugeWidth: float64;
     ShowLegend: bool;
     MarkYs: List<float64>;
     Panes: List<Pane>;
@@ -399,7 +408,8 @@ class Chart {
             Kind: kind, Name: name, Color: color, Width: 2.0,
             Xs: List.New(), Ys: List.New(),
             Open: List.New(), High: List.New(), Low: List.New(), Close: List.New(),
-            BarRatio: 0.6, Hidden: false, Pane: 0, Axis: 0, Labels: List.New()
+            BarRatio: 0.6, Hidden: false, Pane: 0, Axis: 0, Labels: List.New(),
+            Smooth: 0.0, Area: false, Stack: -1
         };
         self.Series.Push(s);
         self.Dirty = true;
@@ -414,6 +424,46 @@ class Chart {
             si += 1;
         }
         return false;
+    }
+
+    fn AssignSmooth(si: int32, tension: float64) {
+        if (si < 0 || si >= self.Series.Len()) { return; }
+        var t: float64 = tension;
+        if (t < 0.0) { t = 0.0; }
+        if (t > 4.0) { t = 4.0; }
+        self.Series.Get(si).Smooth = t;
+        self.Dirty = true;
+    }
+
+    fn AssignArea(si: int32, on: bool) {
+        if (si < 0 || si >= self.Series.Len()) { return; }
+        self.Series.Get(si).Area = on;
+        self.Dirty = true;
+    }
+
+    fn AssignStack(si: int32, stack: int32) {
+        if (si < 0 || si >= self.Series.Len()) { return; }
+        self.Series.Get(si).Stack = stack;
+        self.Dirty = true;
+    }
+
+    fn AssignGauge(min: float64, max: float64, startDeg: float64, endDeg: float64) {
+        var lo: float64 = min;
+        var hi: float64 = max;
+        if (hi <= lo) { hi = lo + 1.0; }
+        self.GaugeMin = lo;
+        self.GaugeMax = hi;
+        self.GaugeStartDeg = startDeg;
+        self.GaugeEndDeg = endDeg;
+        self.Dirty = true;
+    }
+
+    fn AssignGaugeWidth(width: float64) {
+        var w: float64 = width;
+        if (w < 2.0) { w = 2.0; }
+        if (w > 60.0) { w = 60.0; }
+        self.GaugeWidth = w;
+        self.Dirty = true;
     }
 
     fn SetSerieLabelAt(si: int32, idx: int32, text: string) {
@@ -721,6 +771,19 @@ class Chart {
                             }
                             i += 1;
                         }
+                    } else if (s.Kind == CHART_BAR && s.Stack >= 0) {
+                        var j0: int32 = self.VisStart;
+                        while (j0 <= self.VisEnd && j0 < s.Ys.Len()) {
+                            let v0: float64 = self.StackedSum(pane, axis, s.Stack, si, j0);
+                            if (!has) { lo = v0; hi = v0; has = true; }
+                            if (v0 < lo) { lo = v0; }
+                            if (v0 > hi) { hi = v0; }
+                            j0 += 1;
+                        }
+                        if (has) {
+                            if (lo > 0.0) { lo = 0.0; }
+                            if (hi < 0.0) { hi = 0.0; }
+                        }
                     } else {
                         var j: int32 = self.VisStart;
                         while (j <= self.VisEnd && j < s.Ys.Len()) {
@@ -857,13 +920,81 @@ class Chart {
         self.Shapes.Push(sh);
     }
 
+    // Sum of every bar in the same stack up to and including serie `upto`.
+    fn StackedSum(pane: int32, axis: int32, stack: int32, upto: int32, idx: int32) -> float64 {
+        var sum: float64 = 0.0;
+        var si: int32 = 0;
+        while (si <= upto && si < self.Series.Len()) {
+            let s: Serie = self.Series.Get(si);
+            if (!s.Hidden && s.Pane == pane && s.Axis == axis && s.Stack == stack && idx < s.Ys.Len()) {
+                sum = sum + s.Ys.Get(idx);
+            }
+            si += 1;
+        }
+        return sum;
+    }
+
+    fn StackedBase(pane: int32, axis: int32, stack: int32, upto: int32, idx: int32) -> float64 {
+        var sum: float64 = 0.0;
+        var si: int32 = 0;
+        while (si < upto && si < self.Series.Len()) {
+            let s: Serie = self.Series.Get(si);
+            if (!s.Hidden && s.Pane == pane && s.Axis == axis && s.Stack == stack && idx < s.Ys.Len()) {
+                sum = sum + s.Ys.Get(idx);
+            }
+            si += 1;
+        }
+        return sum;
+    }
+
+    // Catmull-Rom resampling: same visual idea as XCharts' smooth line.
+    fn SmoothPoints(s: Serie, stop: int32) -> List<float64> {
+        let bw: float64 = BandWidth(self);
+        let out: List<float64> = List.New();
+        var sub: int32 = Math.Floor(bw * s.Smooth) as int32;
+        if (sub < 2) { sub = 2; }
+        if (sub > 8) { sub = 8; }
+        var i: int32 = self.VisStart;
+        while (i <= stop && i < s.Ys.Len()) {
+            let y1: float64 = s.Ys.Get(i);
+            var y0: float64 = y1;
+            var y2: float64 = y1;
+            var y3: float64 = y1;
+            if (i > 0) { y0 = s.Ys.Get(i - 1); }
+            if (i + 1 < s.Ys.Len()) { y2 = s.Ys.Get(i + 1); }
+            if (i + 2 < s.Ys.Len()) { y3 = s.Ys.Get(i + 2); }
+            let x1: float64 = self.Plot.X + ((i - self.VisStart) as float64 + 0.5) * bw;
+            var k: int32 = 0;
+            let last: bool = (i == stop || i + 1 >= s.Ys.Len());
+            while (k < sub) {
+                let t: float64 = (k as float64) / (sub as float64);
+                let t2: float64 = t * t;
+                let t3: float64 = t2 * t;
+                var v: float64 = 0.5 * ((2.0 * y1) + (-y0 + y2) * t + (2.0 * y0 - 5.0 * y1 + 4.0 * y2 - y3) * t2 + (-y0 + 3.0 * y1 - 3.0 * y2 + y3) * t3);
+                // Catmull-Rom can overshoot; keep the curve inside the plot band.
+                if (v < self.ScaleMin) { v = self.ScaleMin; }
+                if (v > self.ScaleMax) { v = self.ScaleMax; }
+                out.Push(x1 + bw * t);
+                out.Push(ValueToY(self, v));
+                k += 1;
+            }
+            if (last) {
+                let x2: float64 = self.Plot.X + ((i - self.VisStart) as float64 + 1.5) * bw;
+                out.Push(x2);
+                out.Push(ValueToY(self, y2));
+            }
+            i += 1;
+        }
+        return out;
+    }
+
     fn EmitLine(s: Serie, color: int64) {
         let bw: float64 = BandWidth(self);
         if (self.Lod && bw < 0.5) {
             self.EmitLineLod(s, color);
             return;
         }
-        let pts: List<float64> = List.New();
+        var pts: List<float64> = List.New();
         var stop: int32 = self.VisEnd;
         if (self.Progress < 1.0) {
             let vis: float64 = (self.VisEnd - self.VisStart + 1) as float64;
@@ -879,13 +1010,41 @@ class Chart {
             i += 1;
         }
         if (pts.Len() < 4) { return; }
+        if (s.Smooth > 0.0) {
+            let curved: List<float64> = self.SmoothPoints(s, stop);
+            if (curved.Len() >= 4) { pts = curved; }
+        }
+        if (s.Area) {
+            let baseV: float64 = self.AreaBaseline();
+            let fill: Shape = NewShape(SHAPE_POLYGON, 56 * 16777216 + color % 16777216);
+            let poly: List<float64> = List.New();
+            var i3: int32 = 0;
+            while (i3 < pts.Len()) {
+                poly.Push(pts.Get(i3));
+                poly.Push(pts.Get(i3 + 1));
+                i3 += 2;
+            }
+            poly.Push(pts.Get(pts.Len() - 2));
+            poly.Push(ValueToY(self, baseV));
+            poly.Push(pts.Get(0));
+            poly.Push(ValueToY(self, baseV));
+            fill.Pts = poly;
+            fill.Width = 0.0;
+            self.Shapes.Push(fill);
+        }
         let sh: Shape = NewShape(SHAPE_POLYLINE, color);
         sh.Width = s.Width;
         sh.Pts = pts;
         self.Shapes.Push(sh);
     }
 
-    fn EmitBar(s: Serie, color: int64) {
+    fn AreaBaseline() -> float64 {
+        if (self.ScaleMin <= 0.0 && self.ScaleMax >= 0.0) { return 0.0; }
+        if (self.ScaleMin > 0.0) { return self.ScaleMin; }
+        return self.ScaleMax;
+    }
+
+    fn EmitBar(si: int32, s: Serie, color: int64) {
         let bw: float64 = BandWidth(self);
         let zeroY: float64 = ValueToY(self, 0.0);
         var i: int32 = self.VisStart;
@@ -893,14 +1052,17 @@ class Chart {
             let cx: float64 = self.Plot.X + ((i - self.VisStart) as float64 + 0.5) * bw;
             var w: float64 = bw * s.BarRatio;
             if (w < 1.0) { w = 1.0; }
-            let y: float64 = ValueToY(self, s.Ys.Get(i));
+            var base: float64 = 0.0;
+            if (s.Stack >= 0) { base = self.StackedBase(s.Pane, s.Axis, s.Stack, si, i); }
+            let y: float64 = ValueToY(self, base + s.Ys.Get(i));
+            let baseY: float64 = ValueToY(self, base);
             var top: float64 = y;
-            var h: float64 = zeroY - y;
-            if (h < 0.0) { top = zeroY; h = -h; }
+            var h: float64 = baseY - y;
+            if (h < 0.0) { top = baseY; h = -h; }
             if (h < 1.0) { h = 1.0; }
             if (self.Progress < 1.0) {
                 h = h * self.Progress;
-                if (y > zeroY) { top = zeroY - h; } else { top = zeroY; }
+                if (y > baseY) { top = baseY - h; } else { top = baseY; }
                 if (h < 1.0) { h = 1.0; }
             }
             let sh: Shape = NewShape(SHAPE_RECT, color);
@@ -1057,7 +1219,7 @@ class Chart {
             if (!s.Hidden && s.Pane == pane && s.Axis == axis) {
                 let color: int64 = SerieColor(self, si);
                 if (s.Kind == CHART_LINE) { self.EmitLine(s, color); }
-                else if (s.Kind == CHART_BAR) { self.EmitBar(s, color); }
+                else if (s.Kind == CHART_BAR) { self.EmitBar(si, s, color); }
                 else if (s.Kind == CHART_CANDLE) { self.EmitCandle(s); }
                 else if (s.Kind == CHART_SCATTER) { self.EmitScatter(s, color); }
             }
@@ -1143,7 +1305,7 @@ class Chart {
         var si: int32 = 0;
         while (si < self.Series.Len()) {
             let s: Serie = self.Series.Get(si);
-            if (s.Kind == CHART_PIE || s.Kind == CHART_RADAR) { return true; }
+            if (s.Kind == CHART_PIE || s.Kind == CHART_RADAR || s.Kind == CHART_GAUGE) { return true; }
             si += 1;
         }
         return false;
@@ -1367,9 +1529,126 @@ class Chart {
         }
     }
 
+    fn HasGauge() -> bool {
+        var si: int32 = 0;
+        while (si < self.Series.Len()) {
+            let s: Serie = self.Series.Get(si);
+            if (s.Kind == CHART_GAUGE && !s.Hidden) { return true; }
+            si += 1;
+        }
+        return false;
+    }
+
+    // Geometry of the 240-degree horseshoe: cx, cy, r in one list.
+    // The sweep opens upwards, so the arc spans y in [cy - 0.5r, cy + r].
+    fn GaugeGeom() -> List<float64> {
+        let out: List<float64> = List.New();
+        let pad: float64 = self.Style.Padding + 8.0;
+        var top: float64 = self.Vp.Y + pad;
+        if (self.ShowLegend) { top = top + 18.0; }
+        let w: float64 = self.Vp.W - pad - pad;
+        let h: float64 = self.Vp.H - (top - self.Vp.Y) - pad;
+        var r: float64 = w * 0.5;
+        if (h / 1.5 < r) { r = h / 1.5; }
+        r = r - self.GaugeWidth * 0.5 - 4.0;
+        out.Push(self.Vp.X + self.Vp.W * 0.5);
+        out.Push(top + r * 0.5);
+        out.Push(r);
+        return out;
+    }
+
+    // points on the gauge arc; `frac` 0..1 sweeps from StartDeg towards EndDeg
+    fn ArcPoints(cx: float64, cy: float64, r: float64, a0: float64, a1: float64) -> List<float64> {
+        let pts: List<float64> = List.New();
+        let span: float64 = a1 - a0;
+        var segs: int32 = Math.Abs(span / 6.0) as int32;
+        if (segs < 2) { segs = 2; }
+        if (segs > 128) { segs = 128; }
+        var i: int32 = 0;
+        while (i <= segs) {
+            let a: float64 = (a0 + span * (i as float64) / (segs as float64)) * 0.017453292519943295;
+            pts.Push(cx + Math.Cos(a) * r);
+            pts.Push(cy + Math.Sin(a) * r);
+            i += 1;
+        }
+        return pts;
+    }
+
+    fn GaugeValue(s: Serie) -> float64 {
+        if (s.Ys.Len() < 1) { return self.GaugeMin; }
+        var v: float64 = s.Ys.Get(0);
+        if (v < self.GaugeMin) { v = self.GaugeMin; }
+        if (v > self.GaugeMax) { v = self.GaugeMax; }
+        return v;
+    }
+
+    fn EmitGauge() {
+        if (!self.HasGauge()) { return; }
+        let g: List<float64> = self.GaugeGeom();
+        let cx: float64 = g.Get(0);
+        let cy: float64 = g.Get(1);
+        let r: float64 = g.Get(2);
+        if (r < 12.0) { return; }
+        let a0: float64 = self.GaugeStartDeg;
+        let a1: float64 = self.GaugeEndDeg;
+        // background track
+        let track: Shape = NewShape(SHAPE_POLYLINE, self.Style.Grid);
+        track.Pts = self.ArcPoints(cx, cy, r, a0, a1);
+        track.Width = self.GaugeWidth;
+        self.Shapes.Push(track);
+        // ticks every 1/8 of the sweep
+        var t: int32 = 0;
+        while (t <= 8) {
+            let af: float64 = (t as float64) / 8.0;
+            let a: float64 = (a0 + (a1 - a0) * af) * 0.017453292519943295;
+            let tick: Shape = NewShape(SHAPE_RECT, self.Style.Axis);
+            tick.X = cx + Math.Cos(a) * (r - self.GaugeWidth * 0.5 - 5.0) - 1.0;
+            tick.Y = cy + Math.Sin(a) * (r - self.GaugeWidth * 0.5 - 5.0) - 1.0;
+            tick.W = 2.0;
+            tick.H = 2.0;
+            self.Shapes.Push(tick);
+            t += 1;
+        }
+        // value arcs (one per serie, stacked visually from the start angle)
+        var si: int32 = 0;
+        while (si < self.Series.Len()) {
+            let s: Serie = self.Series.Get(si);
+            if (s.Kind == CHART_GAUGE && !s.Hidden) {
+                let span: float64 = self.GaugeMax - self.GaugeMin;
+                var frac: float64 = 0.0;
+                if (span > 0.0) { frac = (self.GaugeValue(s) - self.GaugeMin) / span; }
+                frac = frac * self.Progress;
+                if (frac > 0.0) {
+                    let arc: Shape = NewShape(SHAPE_POLYLINE, SerieColor(self, si));
+                    arc.Pts = self.ArcPoints(cx, cy, r, a0, a0 + (a1 - a0) * frac);
+                    arc.Width = self.GaugeWidth;
+                    self.Shapes.Push(arc);
+                }
+                // value readout
+                let txt: Shape = NewShape(SHAPE_TEXT, self.Style.Text);
+                txt.Text = FormatNumber(self.GaugeValue(s) * self.Progress, self.YAxis.Decimals);
+                txt.FontSize = self.Style.FontSize + 11.0;
+                txt.Align = 1;
+                txt.X = cx;
+                txt.Y = cy + r * 0.40;
+                self.Shapes.Push(txt);
+                let name: Shape = NewShape(SHAPE_TEXT, self.Style.Text);
+                name.Text = s.Name;
+                name.FontSize = self.Style.FontSize;
+                name.Align = 1;
+                name.X = cx;
+                name.Y = cy + r * 0.40 + self.Style.FontSize + 16.0;
+                self.Shapes.Push(name);
+                break;
+            }
+            si += 1;
+        }
+    }
+
     fn EmitRadial() {
         self.EmitPie();
         self.EmitRadar();
+        self.EmitGauge();
     }
 
     fn ComputeLayout() {
@@ -1468,6 +1747,11 @@ pub fn NewChart(w: float64, h: float64) -> Chart {
         PieInner: 0.0,
         PieStart: -1.5707963267948966,
         RadarRings: 4,
+        GaugeMin: 0.0,
+        GaugeMax: 100.0,
+        GaugeStartDeg: 210.0,
+        GaugeEndDeg: -30.0,
+        GaugeWidth: 18.0,
         ShowLegend: false,
         MarkYs: List.New(),
         Panes: OnePane(),
@@ -1735,6 +2019,37 @@ pub fn SerieLabelAt(ch: Chart, si: int32, idx: int32) -> string {
     let s: Serie = ch.Series.Get(si);
     if (idx < 0 || idx >= s.Labels.Len()) { return ""; }
     return s.Labels.Get(idx);
+}
+
+// ---------------- Charts.Runtime.Serie : smooth / area / stack / gauge ----------------
+
+pub fn GaugeSeries(ch: Chart, name: string, color: int64) -> int32 {
+    return ch.AddSerie(CHART_GAUGE, name, color);
+}
+
+pub fn SetGauge(ch: Chart, min: float64, max: float64, startDeg: float64, endDeg: float64) {
+    ch.AssignGauge(min, max, startDeg, endDeg);
+}
+
+pub fn SetGaugeWidth(ch: Chart, width: float64) {
+    ch.AssignGaugeWidth(width);
+}
+
+pub fn SetSmooth(ch: Chart, si: int32, tension: float64) {
+    ch.AssignSmooth(si, tension);
+}
+
+pub fn SetArea(ch: Chart, si: int32, on: bool) {
+    ch.AssignArea(si, on);
+}
+
+pub fn SetStack(ch: Chart, si: int32, stack: int32) {
+    ch.AssignStack(si, stack);
+}
+
+pub fn SerieStack(ch: Chart, si: int32) -> int32 {
+    if (si < 0 || si >= ch.Series.Len()) { return -1; }
+    return ch.Series.Get(si).Stack;
 }
 
 pub fn SetSerieAxis(ch: Chart, si: int32, axis: int32) {

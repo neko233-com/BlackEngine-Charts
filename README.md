@@ -145,7 +145,7 @@ Colours are `0xAARRGGBB` in `int64` (int32 overflows on the high byte).
 ## Tests
 
 ```bash
-wang test          # 108 tests: scales, LTTB, geometry, zoom, tooltip, labels,
+wang test          # 116 tests: scales, LTTB, geometry, zoom, tooltip, labels,
                    # animation, SVG export, panes, dual axis, LOD, themes, resources
 wang check src/Lib.wang
 ```
@@ -186,6 +186,33 @@ name; a radar with labels prints them at the outer vertices.
 angular hit test inside the ring; `RadarTipAt(px,py,serie)` picks the axis whose
 spoke is closest to the pointer (within 15% of the radius).
 
+## Smooth lines, area fill, stacked bars
+
+```wang
+ch.SetSmooth(chart, serie, 1.0);   // Catmull-Rom resampling, 0 = straight polyline
+ch.SetArea(chart, serie, true);    // translucent fill down to the zero/baseline
+ch.SetStack(chart, serieA, 0);     // same stack id = stacked; scale covers the sum
+ch.SetStack(chart, serieB, 0);
+```
+
+Smoothing resamples each span into 2-8 sub-segments (enough for phone width, not
+more), and clamps overshoot back into the scale so a cubic cannot poke out of the
+plot. Stacked bars accumulate in declaration order and keep the zero baseline in
+view, so a volume/MACD sub-pane can mix positives and negatives.
+
+## Gauge
+
+```wang
+ch.SetGauge(chart, 0.0, 100.0, 210.0, -30.0);  // min, max, start deg, end deg
+ch.SetGaugeWidth(chart, 18.0);
+let si = ch.GaugeSeries(chart, "RSI", 0xFF4C9AFF);
+ch.Push(chart, si, 0.0, 62.0);
+```
+
+Draws a horseshoe track (240 degrees by default), tick dots, a value arc that
+sweeps with `Progress`, and a big readout + series name inside. Values are
+clamped into `[min, max]`; geometry auto-fits the viewport.
+
 ## SVG export
 
 `src/Svg.wang` → `ToSvg(chart) -> string` turns the shape stream into a
@@ -194,11 +221,17 @@ standalone `.svg` (rect / polyline / polygon / text with `fill-opacity` and
 
 ```bash
 wang run tools/Samples.wang     # writes samples/*.svg + samples/index.html
+                                # kline+volume, MACD dual axis, donut, radar,
+                                # smooth area, stacked bars, gauge, 3 anim frames
 ```
 
 ## Status
 
-0.5.0 (this commit): animation state machine + eased entrance for every series,
+0.6.0 (this commit): smooth (Catmull-Rom) lines, area fill, stacked bars and a
+gauge chart with animated sweep — closing out the XCharts Pro feature list this
+library targets for the finance-teaching app.
+
+0.5.0: animation state machine + eased entrance for every series,
 pie/radar tooltips, per-item labels, text alignment, dynamic right-axis gutter,
 and an SVG export adapter with a runnable sample gallery — on top of 0.4.0's
 secondary right Y axis and automatic pixel-level LOD, 0.3.0's multi-pane

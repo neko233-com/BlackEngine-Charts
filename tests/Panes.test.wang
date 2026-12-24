@@ -1,0 +1,237 @@
+import "../src/Lib.wang" as ch;
+
+fn Near(a: float64, b: float64, eps: float64) -> bool {
+    var d: float64 = a - b;
+    if (d < 0.0) { d = -d; }
+    return d <= eps;
+}
+
+fn CountKind(c: ch.Chart, kind: int64) -> int32 {
+    var n: int32 = 0;
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Kind == kind) { n += 1; }
+        i += 1;
+    }
+    return n;
+}
+
+fn CountColorIn(c: ch.Chart, color: int64) -> int32 {
+    var n: int32 = 0;
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Color == color) { n += 1; }
+        i += 1;
+    }
+    return n;
+}
+
+// price + volume, the shape every finance teaching chart needs
+fn PriceVolumeChart() -> ch.Chart {
+    let c = ch.NewChart(600.0, 400.0);
+    let price: int32 = ch.CandleSeries(c, "price", 0);
+    var i: int32 = 0;
+    while (i < 40) {
+        let o: float64 = 100.0 + (i % 5) as float64;
+        let cl: float64 = 101.0 + (i % 7) as float64;
+        ch.PushCandle(c, price, o, o + 2.0, o - 1.0, cl);
+        i += 1;
+    }
+    let pane: int32 = ch.AddPane(c, 0.5);
+    let vol: int32 = ch.BarSeries(c, "volume", 0xFF3366FF);
+    ch.SetSeriePane(c, vol, pane);
+    var j: int32 = 0;
+    while (j < 40) {
+        ch.Push(c, vol, j as float64, 1000.0 + (j * 137 % 4000) as float64);
+        j += 1;
+    }
+    return c;
+}
+
+@Test
+fn ChartStartsWithOneFullHeightPane() {
+    let c = ch.NewChart(400.0, 300.0);
+    AssertEq(ch.PaneCount(c), 1);
+    let p: ch.Pane = ch.PaneAt(c, 0);
+    AssertEq(p.Ratio, 1.0);
+    let a: int32 = ch.LineSeries(c, "a", 0);
+    ch.Push(c, a, 0.0, 1.0);
+    ch.Push(c, a, 1.0, 2.0);
+    ch.Layout(c);
+    AssertEq(ch.PaneAt(c, 0).Plot.H, c.Plot.H);
+}
+
+@Test
+fn AddPaneSplitsHeightByRatio() {
+    let c = PriceVolumeChart();
+    ch.Layout(c);
+    AssertEq(ch.PaneCount(c), 2);
+    let top: ch.Pane = ch.PaneAt(c, 0);
+    let bottom: ch.Pane = ch.PaneAt(c, 1);
+    Assert(Near(top.Plot.H, bottom.Plot.H * 2.0, 1.5));
+    Assert(Near(bottom.Plot.Y, top.Plot.Y + top.Plot.H + 6.0, 1e-9));
+    Assert(Near(top.Plot.H + bottom.Plot.H + 6.0, c.Plot.H, 1.5));
+}
+
+@Test
+fn EachPaneScalesToItsOwnSeries() {
+    let c = PriceVolumeChart();
+    ch.Layout(c);
+    let top: ch.Pane = ch.PaneAt(c, 0);
+    let bottom: ch.Pane = ch.PaneAt(c, 1);
+    Assert(top.Max >= 106.0);
+    Assert(top.Max < 200.0);
+    Assert(bottom.Min == 0.0);
+    Assert(bottom.Max >= 5000.0);
+}
+
+@Test
+fn PaneValueToYStaysInsideItsPane() {
+    let c = PriceVolumeChart();
+    ch.Layout(c);
+    let bottom: ch.Pane = ch.PaneAt(c, 1);
+    let y0: float64 = ch.PaneValueToY(c, 1, bottom.Min);
+    let y1: float64 = ch.PaneValueToY(c, 1, bottom.Max);
+    Assert(Near(y0, bottom.Plot.Y + bottom.Plot.H, 1e-9));
+    Assert(Near(y1, bottom.Plot.Y, 1e-9));
+    Assert(y0 > y1);
+}
+
+@Test
+fn VolumeBarsSitInTheBottomPane() {
+    let c = PriceVolumeChart();
+    ch.Layout(c);
+    let bottom: ch.Pane = ch.PaneAt(c, 1);
+    var bars: int32 = 0;
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Kind == ch.SHAPE_RECT && s.Color == 0xFF3366FF) {
+            Assert(s.Y >= bottom.Plot.Y - 1.0);
+            Assert(s.Y + s.H <= bottom.Plot.Y + bottom.Plot.H + 1.0);
+            bars += 1;
+        }
+        i += 1;
+    }
+    AssertEq(bars, 40);
+}
+
+@Test
+fn MarkLinesOnlyTouchTheMainPane() {
+    let c = PriceVolumeChart();
+    ch.AddMarkLine(c, 105.0);
+    ch.Layout(c);
+    let top: ch.Pane = ch.PaneAt(c, 0);
+    var rules: int32 = 0;
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Kind == ch.SHAPE_RECT && s.Color == ch.MARK_LINE && s.W > 100.0) {
+            Assert(s.Y >= top.Plot.Y - 1.0);
+            Assert(s.Y <= top.Plot.Y + top.Plot.H + 1.0);
+            rules += 1;
+        }
+        i += 1;
+    }
+    AssertEq(rules, 1);
+}
+
+@Test
+fn EveryPaneGetsItsOwnFrame() {
+    let c = PriceVolumeChart();
+    ch.Layout(c);
+    // 2 frame rects (bottom + left) per pane, axis colour
+    let theme: ch.Theme = ch.ThemeDark();
+    var frames: int32 = 0;
+    var i: int32 = 0;
+    let total: int32 = ch.ShapeCount(c);
+    while (i < total) {
+        let s: ch.Shape = ch.ShapeAt(c, i);
+        if (s.Kind == ch.SHAPE_RECT && s.Color == theme.Axis) { frames += 1; }
+        i += 1;
+    }
+    AssertEq(frames, 4);
+}
+
+@Test
+fn PaneCountIsCappedAtFour() {
+    let c = ch.NewChart(400.0, 300.0);
+    ch.AddPane(c, 0.4);
+    ch.AddPane(c, 0.3);
+    ch.AddPane(c, 0.3);
+    let extra: int32 = ch.AddPane(c, 0.2);
+    AssertEq(ch.PaneCount(c), 4);
+    AssertEq(extra, 3);
+}
+
+@Test
+fn PaneRatioIsClamped() {
+    let c = ch.NewChart(400.0, 300.0);
+    ch.AddPane(c, 0.0);
+    AssertEq(ch.PaneAt(c, 1).Ratio, 0.05);
+    ch.AddPane(c, 99.0);
+    AssertEq(ch.PaneAt(c, 2).Ratio, 4.0);
+}
+
+@Test
+fn SeriePaneAssignmentClamps() {
+    let c = PriceVolumeChart();
+    let line: int32 = ch.LineSeries(c, "extra", 0);
+    ch.SetSeriePane(c, line, 9);
+    AssertEq(ch.SeriePane(c, line), 1);
+    ch.SetSeriePane(c, line, -3);
+    AssertEq(ch.SeriePane(c, line), 0);
+    ch.SetSeriePane(c, 999, 1);
+    AssertEq(ch.SerieCount(c), 3);
+}
+
+@Test
+fn PanesShareTheSameXWindow() {
+    let c = PriceVolumeChart();
+    ch.SetZoom(c, 0.5, 1.0);
+    ch.Layout(c);
+    let top: ch.Pane = ch.PaneAt(c, 0);
+    let bottom: ch.Pane = ch.PaneAt(c, 1);
+    AssertEq(top.Plot.X, bottom.Plot.X);
+    AssertEq(top.Plot.W, bottom.Plot.W);
+    Assert(c.VisStart > 0);
+}
+
+@Test
+fn EmptySubPaneDoesNotBreakLayout() {
+    let c = ch.NewChart(400.0, 300.0);
+    let a: int32 = ch.LineSeries(c, "a", 0);
+    ch.Push(c, a, 0.0, 1.0);
+    ch.Push(c, a, 1.0, 3.0);
+    ch.AddPane(c, 1.0);
+    ch.Layout(c);
+    AssertEq(ch.PaneCount(c), 2);
+    Assert(ch.PaneAt(c, 1).Max >= ch.PaneAt(c, 1).Min);
+    Assert(ch.ShapeCount(c) > 0);
+}
+
+@Test
+fn LargeMultiPaneLayoutStaysBounded() {
+    let c = ch.NewChart(1200.0, 700.0);
+    let price: int32 = ch.CandleSeries(c, "price", 0);
+    let volPane: int32 = ch.AddPane(c, 0.35);
+    let vol: int32 = ch.BarSeries(c, "volume", 0xFF3366FF);
+    ch.SetSeriePane(c, vol, volPane);
+    var i: int32 = 0;
+    while (i < 4000) {
+        let base: float64 = 100.0 + Math.Sin(i as float64 * 0.01) * 5.0;
+        ch.PushCandle(c, price, base, base + 1.5, base - 1.5, base + 0.4);
+        ch.Push(c, vol, i as float64, 1000.0 + (i % 900) as float64);
+        i += 1;
+    }
+    ch.Layout(c);
+    // 2 shapes per candle + 1 per bar + grid/labels/frames; no per-point noise
+    Assert(ch.ShapeCount(c) < 4000 * 3 + 400);
+    Assert(ch.ShapeCount(c) > 4000);
+}

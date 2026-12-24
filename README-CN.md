@@ -83,6 +83,12 @@ if (tip.Ok) { /* tip.Index / tip.X / tip.Y / tip.Value / tip.Label */ }
 **雷达图** — `RadarSeries`、`SetRadarRings(n)`。轴标签取系列的 `Xs`，半径按
 `max(值) * 1.1` 归一化，每个系列各自闭合多边形；少于 3 个轴不绘制。
 
+**多子图** — `AddPane(ratio)` 最多叠 4 个子图，共用同一条 X 窗口；`SetSeriePane(si, pane)`
+把系列挪进指定子图，`PaneAt(i)`、`PaneCount`、`PaneValueToY(ch, pane, v)`、`SeriePane`、
+`SerieCount` 用于查询。每个子图按自己可见的系列单独算 nice 刻度（成交量子图保留 0 基线），
+各自绘制网格、Y 刻度与边框；X 标签只在最底部子图下方绘制一次；标线只画在主图（pane 0）。
+子图间留 6 px 间隙，高度按 ratio 之和分配。
+
 **图例 / 标线** — `SetLegend(true)` 在绘图区上方预留 18 px，为每个可见系列画
 9×9 色块加名称；`AddMarkLine(v)` 在对应值处横贯一条 1 px 琥珀色标线并在左端写数值
 （最多 16 条，`ClearMarkLines()` 清空）。笛卡尔与径向模式都生效。
@@ -116,18 +122,34 @@ if (tip.Ok) { /* tip.Index / tip.X / tip.Y / tip.Value / tip.Label */ }
 ## 测试
 
 ```bash
-wang test          # 55 个用例：刻度、LTTB、几何、缩放、tooltip、主题、资源
+wang test          # 68 个用例：刻度、LTTB、几何、缩放、tooltip、主题、资源
 wang check src/Lib.wang
 ```
 
 ## 现状
 
-0.2.0（本次提交）：在 M1 的折线 / 柱状 / K 线 / 散点、nice 刻度、类目 X 轴、
-LTTB 抽稀、dataZoom + pan + 锚点缩放、tooltip 命中、深/浅主题、资源清单校验之上，
-补上饼图 + 环形图、雷达图、图例、标线。
+0.3.0（本次提交）：多子图（每子图独立刻度、共用 X 窗口），在 0.2.0 的
+饼图 + 环形图、雷达图、图例、标线，以及 M1 的折线 / 柱状 / K 线 / 散点、
+nice 刻度、类目 X 轴、LTTB 抽稀、dataZoom + pan + 锚点缩放、tooltip 命中、
+深/浅主题、资源清单校验之上。
 
-未做：多子图（成交量子图 / MACD / KDJ）、动画、饼图与雷达的 tooltip。
+未做：动画、饼图与雷达的 tooltip、同子图内第二 Y 轴。
 见 `src/resources/manifest.json` 的 `pending`。
+
+## 实测性能
+
+`wang run bench/Bench.wang`（解释器）对比 `wang build-bin bench/Bench.wang`（AOT 原生），
+Mac mini M 系列，1280×720 画布：
+
+| 场景 | AOT | 解释器 |
+| --- | --- | --- |
+| 4 万根 K 线，单子图 → 80,018 个 Shape | 18 ms | 515 ms |
+| 4 万 K 线 + 4 万成交量柱，双子图 → 120,030 个 Shape | 17 ms | 741 ms |
+| 2 千点双子图连续 200 次 Layout | 75 ms（每次 375 us） | 5 min 16 s（每次 26 ms） |
+| LTTB 50 万点 → 2 千点 | 5 ms | 910 ms |
+
+开销中心是 Shape 流：Layout 与 Shape 数线性相关，所以 4 万点不要直接画满 1280 px
+（每根 0.03 px 宽，视觉上无意义），先 Decimate 或先缩放。
 
 ## Wang 所有权坑（改代码前先看）
 

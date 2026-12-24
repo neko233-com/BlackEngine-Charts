@@ -89,6 +89,14 @@ arc tessellation is capped at 96 points per slice.
 `Xs`, the radius normalises to `max(values) * 1.1`, and each serie closes its own
 polygon. Fewer than 3 points draws nothing.
 
+**Multi-pane (subplots)** — `AddPane(ratio)` stacks up to 4 panes under the shared
+X window; `SetSeriePane(si, pane)` moves a serie into one, `PaneAt(i)`,
+`PaneCount`, `PaneValueToY(ch, pane, v)`, `SeriePane`, `SerieCount` for inspection.
+Each pane runs its own nice scale over its own visible series (volume pane keeps
+the zero baseline), gets its own grid, Y ticks and frame, while X labels are
+drawn once under the bottom pane. Mark lines stay on pane 0. Panes are separated
+by a 6 px gap and heights follow the ratio sum.
+
 **Legend / markLine** — `SetLegend(true)` reserves an 18 px band above the plot
 and emits a 9x9 swatch plus a label per visible serie; `AddMarkLine(v)` draws a
 1 px amber rule across the plot with the value printed at its left end (max 16,
@@ -124,19 +132,36 @@ Colours are `0xAARRGGBB` in `int64` (int32 overflows on the high byte).
 ## Tests
 
 ```bash
-wang test          # 55 tests: scales, LTTB, geometry, zoom, tooltip, themes, resources
+wang test          # 68 tests: scales, LTTB, geometry, zoom, tooltip, themes, resources
 wang check src/Lib.wang
 ```
 
 ## Status
 
-0.2.0 (this commit): pie + donut, radar, legend, markLine on top of M1's line /
+0.3.0 (this commit): multi-pane subplots with per-pane scales and a shared X
+window, on top of 0.2.0's pie + donut, radar, legend, markLine and M1's line /
 bar / candle / scatter, nice scales, categorical X, LTTB decimation, data zoom +
 pan + zoom-at-anchor, tooltip hit-testing, dark / light themes, manifest
 validation.
 
-Not yet: multi-subplot (volume / MACD / KDJ panes), animation, tooltip for
-pie/radar. Tracked in `src/resources/manifest.json` → `pending`.
+Not yet: animation, tooltip for pie/radar, second Y axis inside one pane.
+Tracked in `src/resources/manifest.json` → `pending`.
+
+## Benchmarks
+
+`wang run bench/Bench.wang` (interpreter) vs `wang build-bin bench/Bench.wang`
+(AOT native), Mac mini M-series, 1280x720 chart:
+
+| case | AOT | VM |
+| --- | --- | --- |
+| 40k candles, 1 pane → 80,018 shapes | 18 ms | 515 ms |
+| 40k candles + 40k volume bars, 2 panes → 120,030 shapes | 17 ms | 741 ms |
+| 200 layouts of a 2k-point 2-pane chart | 75 ms (375 us each) | 5 min 16 s (26 ms each) |
+| LTTB 500k → 2k points | 5 ms | 910 ms |
+
+The shape stream is the cost centre: layout is linear in shapes, so decimate or
+zoom before laying out a 40k-point series on a 1280 px canvas — 1280 px cannot
+show 40k candles anyway (each would be 0.03 px wide).
 
 ## Ownership notes (Wang)
 

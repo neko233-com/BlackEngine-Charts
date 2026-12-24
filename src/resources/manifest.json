@@ -1,10 +1,17 @@
 {
   "name": "blackengine-charts",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "kind": "engine-library",
   "entry": "src/Lib.wang",
   "namespace": "Charts.Runtime",
-  "series": ["line", "bar", "candle", "scatter", "pie", "radar"],
+  "series": [
+    "line",
+    "bar",
+    "candle",
+    "scatter",
+    "pie",
+    "radar"
+  ],
   "capabilities": [
     "nice-scale-axis",
     "categorical-x",
@@ -20,7 +27,14 @@
     "tooltip-hit-test",
     "lttb-decimation",
     "dark-light-theme",
-    "fixed-point-formatting"
+    "fixed-point-formatting",
+    "multi-pane-scaling",
+    "shared-x-window",
+    "per-pane-nice-scale"
   ],
-  "pending": ["multi-subplot", "animation", "tooltip-pie-radar"]
+  "pending": [
+    "animation",
+    "tooltip-pie-radar",
+    "secondary-y-axis-same-pane"
+  ]
 }

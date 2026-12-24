@@ -83,7 +83,16 @@ pub class Axis {
     Decimals: int32;
 }
 
+pub class Pane {
+    Ratio: float64;
+    Plot: Rect;
+    Min: float64;
+    Max: float64;
+    Step: float64;
+}
+
 pub class Serie {
+    Pane: int32;
     Kind: int64;
     Name: string;
     Color: int64;
@@ -365,13 +374,14 @@ class Chart {
     RadarRings: int32;
     ShowLegend: bool;
     MarkYs: List<float64>;
+    Panes: List<Pane>;
 
     fn AddSerie(kind: int64, name: string, color: int64) -> int32 {
         let s: Serie = new Serie {
             Kind: kind, Name: name, Color: color, Width: 2.0,
             Xs: List.New(), Ys: List.New(),
             Open: List.New(), High: List.New(), Low: List.New(), Close: List.New(),
-            BarRatio: 0.6, Hidden: false
+            BarRatio: 0.6, Hidden: false, Pane: 0
         };
         self.Series.Push(s);
         self.Dirty = true;
@@ -505,6 +515,53 @@ class Chart {
         self.Dirty = true;
     }
 
+    fn PaneRatioSum() -> float64 {
+        var sum: float64 = 0.0;
+        var i: int32 = 0;
+        while (i < self.Panes.Len()) {
+            let p: Pane = self.Panes.Get(i);
+            if (p.Ratio > 0.0) { sum = sum + p.Ratio; } else { sum = sum + 0.0001; }
+            i += 1;
+        }
+        if (sum <= 0.0) { sum = 1.0; }
+        return sum;
+    }
+
+    fn AddPane(ratio: float64) -> int32 {
+        if (self.Panes.Len() >= 4) { return self.Panes.Len() - 1; }
+        var r: float64 = ratio;
+        if (r < 0.05) { r = 0.05; }
+        if (r > 4.0) { r = 4.0; }
+        self.Panes.Push(new Pane {
+            Ratio: r, Plot: MkRect(0.0, 0.0, 0.0, 0.0), Min: 0.0, Max: 1.0, Step: 1.0
+        });
+        self.Dirty = true;
+        return self.Panes.Len() - 1;
+    }
+
+    fn AssignSeriePane(si: int32, pane: int32) {
+        if (si < 0 || si >= self.Series.Len()) { return; }
+        var target: int32 = pane;
+        if (target < 0) { target = 0; }
+        if (target >= self.Panes.Len()) { target = self.Panes.Len() - 1; }
+        self.Series.Get(si).Pane = target;
+        self.Dirty = true;
+    }
+
+    fn SetPaneRect(pi: int32, r: Rect) {
+        if (pi < 0 || pi >= self.Panes.Len()) { return; }
+        let copy: Rect = new Rect { X: r.X, Y: r.Y, W: r.W, H: r.H };
+        self.Panes.Get(pi).Plot = copy;
+    }
+
+    fn StorePaneScale(pi: int32) {
+        if (pi < 0 || pi >= self.Panes.Len()) { return; }
+        let p: Pane = self.Panes.Get(pi);
+        p.Min = self.ScaleMin;
+        p.Max = self.ScaleMax;
+        p.Step = self.ScaleStep;
+    }
+
     fn CalcPlot() -> Rect {
         let pad: float64 = self.Style.Padding;
         var w: float64 = self.Vp.W - pad - pad - GUTTER_LEFT - GUTTER_RIGHT;
@@ -535,7 +592,7 @@ class Chart {
         self.VisEnd = end;
     }
 
-    fn ResolveScale() {
+    fn ResolveScale(pane: int32) {
         var lo: float64 = 0.0;
         var hi: float64 = 0.0;
         var has: bool = false;
@@ -543,7 +600,7 @@ class Chart {
             var si: int32 = 0;
             while (si < self.Series.Len()) {
                 let s: Serie = self.Series.Get(si);
-                if (!s.Hidden) {
+                if (!s.Hidden && s.Pane == pane) {
                     if (s.Kind == CHART_CANDLE) {
                         var i: int32 = self.VisStart;
                         while (i <= self.VisEnd && i < s.High.Len()) {
@@ -739,11 +796,11 @@ class Chart {
         }
     }
 
-    fn EmitSeries() {
+    fn EmitSeries(pane: int32) {
         var si: int32 = 0;
         while (si < self.Series.Len()) {
             let s: Serie = self.Series.Get(si);
-            if (!s.Hidden) {
+            if (!s.Hidden && s.Pane == pane) {
                 let color: int64 = SerieColor(self, si);
                 if (s.Kind == CHART_LINE) { self.EmitLine(s, color); }
                 else if (s.Kind == CHART_BAR) { self.EmitBar(s, color); }
@@ -1037,24 +1094,49 @@ class Chart {
             self.Dirty = false;
             return;
         }
-        self.Plot = self.CalcPlot();
+        let full: Rect = self.CalcPlot();
+        // copy the numbers out before `full` is moved into self.Plot
+        let fx: float64 = full.X;
+        let fy: float64 = full.Y;
+        let fw: float64 = full.W;
+        let fh: float64 = full.H;
+        self.Plot = full;
         self.EmitLegend();
         let n: int32 = PointCount(self);
         if (n <= 0) { return; }
-        if (self.Plot.W <= 1.0 || self.Plot.H <= 1.0) { return; }
+        if (fw <= 1.0 || fh <= 1.0) { return; }
         self.ResolveVisible(n);
-        self.ResolveScale();
-        var ticks: int32 = self.YAxis.SplitCount;
-        if (self.ScaleStep > 0.0) {
-            ticks = Math.Round((self.ScaleMax - self.ScaleMin) / self.ScaleStep) as int32;
-            if (ticks < 1) { ticks = 1; }
-            if (ticks > 40) { ticks = 40; }
+        let sum: float64 = self.PaneRatioSum();
+        let gap: float64 = 6.0 * ((self.Panes.Len() - 1) as float64);
+        var usable: float64 = fh - gap;
+        if (usable < 8.0) { usable = 8.0; }
+        var top: float64 = fy;
+        let last: int32 = self.Panes.Len() - 1;
+        var pi: int32 = 0;
+        while (pi < self.Panes.Len()) {
+            let pane: Pane = self.Panes.Get(pi);
+            var ph: float64 = usable * pane.Ratio / sum;
+            if (ph < 8.0) { ph = 8.0; }
+            self.SetPaneRect(pi, MkRect(fx, top, fw, ph));
+            self.Plot = MkRect(fx, top, fw, ph);
+            self.ResolveScale(pi);
+            self.StorePaneScale(pi);
+            var ticks: int32 = self.YAxis.SplitCount;
+            if (self.ScaleStep > 0.0) {
+                ticks = Math.Round((self.ScaleMax - self.ScaleMin) / self.ScaleStep) as int32;
+                if (ticks < 1) { ticks = 1; }
+                if (ticks > 40) { ticks = 40; }
+            }
+            self.EmitGrid(ticks);
+            if (pi == last) { self.EmitXLabels(); }
+            if (pi == 0) { self.EmitMarkLines(); }
+            self.EmitSeries(pi);
+            self.EmitFrame();
+            top = top + ph + 6.0;
+            pi += 1;
         }
-        self.EmitGrid(ticks);
-        self.EmitXLabels();
-        self.EmitMarkLines();
-        self.EmitSeries();
-        self.EmitFrame();
+        // leave Plot describing the whole plot area, not the last pane
+        self.Plot = MkRect(fx, fy, fw, fh);
         self.Dirty = false;
     }
 }
@@ -1080,7 +1162,8 @@ pub fn NewChart(w: float64, h: float64) -> Chart {
         PieStart: -1.5707963267948966,
         RadarRings: 4,
         ShowLegend: false,
-        MarkYs: List.New()
+        MarkYs: List.New(),
+        Panes: OnePane()
     };
 }
 
@@ -1253,4 +1336,49 @@ pub fn AddMarkLine(ch: Chart, value: float64) {
 
 pub fn ClearMarkLines(ch: Chart) {
     ch.ClearMarkYs();
+}
+
+// ---------------- Charts.Runtime.Axis : panes ----------------
+
+fn OnePane() -> List<Pane> {
+    let panes: List<Pane> = List.New();
+    panes.Push(new Pane {
+        Ratio: 1.0, Plot: MkRect(0.0, 0.0, 0.0, 0.0), Min: 0.0, Max: 1.0, Step: 1.0
+    });
+    return panes;
+}
+
+pub fn AddPane(ch: Chart, ratio: float64) -> int32 {
+    return ch.AddPane(ratio);
+}
+
+pub fn SetSeriePane(ch: Chart, si: int32, pane: int32) {
+    ch.AssignSeriePane(si, pane);
+}
+
+pub fn PaneCount(ch: Chart) -> int32 { return ch.Panes.Len(); }
+
+pub fn SeriePane(ch: Chart, si: int32) -> int32 {
+    if (si < 0 || si >= ch.Series.Len()) { return -1; }
+    let s: Serie = ch.Series.Get(si);
+    return s.Pane;
+}
+
+pub fn SerieCount(ch: Chart) -> int32 { return ch.Series.Len(); }
+
+pub fn PaneAt(ch: Chart, i: int32) -> Pane {
+    if (i < 0 || i >= ch.Panes.Len()) {
+        return new Pane { Ratio: 1.0, Plot: MkRect(0.0, 0.0, 0.0, 0.0), Min: 0.0, Max: 1.0, Step: 1.0 };
+    }
+    let src: Pane = ch.Panes.Get(i);
+    let r: Rect = new Rect { X: src.Plot.X, Y: src.Plot.Y, W: src.Plot.W, H: src.Plot.H };
+    return new Pane { Ratio: src.Ratio, Plot: r, Min: src.Min, Max: src.Max, Step: src.Step };
+}
+
+pub fn PaneValueToY(ch: Chart, pane: int32, v: float64) -> float64 {
+    if (pane < 0 || pane >= ch.Panes.Len()) { return 0.0; }
+    let p: Pane = ch.Panes.Get(pane);
+    let span: float64 = p.Max - p.Min;
+    if (span <= 0.0) { return p.Plot.Y + p.Plot.H; }
+    return p.Plot.Y + p.Plot.H - (v - p.Min) / span * p.Plot.H;
 }

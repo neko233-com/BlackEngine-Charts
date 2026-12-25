@@ -1,0 +1,168 @@
+// Netcode connector for Charts: a versioned data feed for a serie, plus stable
+// hashes for cache keys.
+//
+// Charts is a pure view -- it holds no simulation, so "networked" here means two
+// things only: the data behind a serie arrives in order and a late joiner can
+// catch up from a sequence number, and the packed mesh has a hash stable enough
+// to use as a shared cache key.
+import "./Lib.wang" as c;
+import "./Batch.wang" as b;
+
+// Everything a series needs to be rebuilt on another peer.
+// [kind, count, then per point: x,y] for line/bar/scatter,
+// [kind, count, then per candle: open,high,low,close] for candles.
+pub fn SnapshotSerie(s: c.Serie) -> List<float64> {
+    let out: List<float64> = List.New();
+    out.Push(s.Kind as float64);
+    out.Push(s.Xs.Len() as float64);
+    var i: int32 = 0;
+    if (s.Kind == c.CHART_CANDLE) {
+        while (i < s.Open.Len()) {
+            out.Push(s.Open.Get(i));
+            out.Push(s.High.Get(i));
+            out.Push(s.Low.Get(i));
+            out.Push(s.Close.Get(i));
+            i += 1;
+        }
+    } else {
+        while (i < s.Xs.Len()) {
+            out.Push(s.Xs.Get(i));
+            out.Push(s.Ys.Get(i));
+            i += 1;
+        }
+    }
+    return out;
+}
+
+// Pushes a snapshot into serie `si` of a chart through the public API. Returns
+// the number of points added, 0 when the snapshot's kind does not match.
+pub fn RestoreSerie(ch: c.Chart, si: int32, data: List<float64>) -> int32 {
+    let s: c.Serie = ch.Series.Get(si);
+    if (data.Len() < 2) { return 0; }
+    if (data.Get(0) as int32 != s.Kind as int32) { return 0; }
+    let n: int32 = data.Get(1) as int32;
+    var added: int32 = 0;
+    var i: int32 = 0;
+    if (s.Kind == c.CHART_CANDLE) {
+        while (i < n) {
+            let o: int32 = 2 + i * 4;
+            if (o + 3 >= data.Len()) { return added; }
+            c.PushCandle(ch, si, data.Get(o), data.Get(o + 1), data.Get(o + 2), data.Get(o + 3));
+            added += 1;
+            i += 1;
+        }
+    } else {
+        while (i < n) {
+            let o: int32 = 2 + i * 2;
+            if (o + 1 >= data.Len()) { return added; }
+            c.Push(ch, si, data.Get(o), data.Get(o + 1));
+            added += 1;
+            i += 1;
+        }
+    }
+    return added;
+}
+
+// FNV-1a over the 1e-4-quantised points. Two peers that packed the same data get
+// the same key, so a texture/vertex cache can be shared without trusting either
+// side's float formatting.
+pub fn SerieHash(s: c.Serie) -> string {
+    var h: int64 = FnvSeed();
+    h = Fnv64(h, s.Kind as int32);
+    h = Fnv64(h, s.Xs.Len());
+    var i: int32 = 0;
+    if (s.Kind == c.CHART_CANDLE) {
+        while (i < s.Open.Len()) {
+            h = Fnv64(h, Quant(s.Open.Get(i)));
+            h = Fnv64(h, Quant(s.High.Get(i)));
+            h = Fnv64(h, Quant(s.Low.Get(i)));
+            h = Fnv64(h, Quant(s.Close.Get(i)));
+            i += 1;
+        }
+    } else {
+        while (i < s.Xs.Len()) {
+            h = Fnv64(h, Quant(s.Xs.Get(i)));
+            h = Fnv64(h, Quant(s.Ys.Get(i)));
+            i += 1;
+        }
+    }
+    return ToString(h);
+}
+
+// Hash of the packed mesh: same chart state -> same key on every peer.
+pub fn MeshHash(m: b.Mesh) -> string {
+    var h: int64 = FnvSeed();
+    h = Fnv64(h, m.Verts.Len());
+    var i: int32 = 0;
+    while (i < m.Verts.Len()) {
+        h = Fnv64(h, Quant(m.Verts.Get(i)));
+        i += 1;
+    }
+    return ToString(h);
+}
+
+pub fn Quant(v: float64) -> int32 {
+    return Math.Round(v * 10000.0) as int32;
+}
+
+pub fn FnvSeed() -> int64 {
+    return -3750763034362895579;
+}
+
+pub fn Fnv64(seed: int64, v: int32) -> int64 {
+    var h: int64 = seed;
+    var x: int64 = v as int64;
+    var k: int32 = 0;
+    while (k < 4) {
+        let byte: int64 = x - ((x / 256) * 256);
+        h = h * 1099511628211 + byte;
+        x = x / 256;
+        k += 1;
+    }
+    return h;
+}
+
+// Sequence tracking for one serie. The Chart is passed in on every call rather
+// than stored: Wang refuses to let a borrowed parameter escape into a struct.
+pub class Feed {
+    Si: int32;
+    Seq: int32;
+
+    pub fn Push(ch: c.Chart, x: float64, y: float64) -> bool {
+        if (!c.Push(ch, self.Si, x, y)) { return false; }
+        self.Seq += 1;
+        return true;
+    }
+
+    pub fn PushCandle(ch: c.Chart, open: float64, high: float64, low: float64, close: float64) -> bool {
+        if (!c.PushCandle(ch, self.Si, open, high, low, close)) { return false; }
+        self.Seq += 1;
+        return true;
+    }
+
+    // Points appended after fromSeq, as a flat [x,y,...] list: what a reconnecting
+    // client asks for once it reports its own Seq.
+    pub fn PointsSince(ch: c.Chart, fromSeq: int32) -> List<float64> {
+        let out: List<float64> = List.New();
+        var skip: int32 = fromSeq;
+        if (skip < 0) { skip = 0; }
+        let s: c.Serie = ch.Series.Get(self.Si);
+        var i: int32 = skip;
+        while (i < s.Xs.Len()) {
+            out.Push(s.Xs.Get(i));
+            out.Push(s.Ys.Get(i));
+            i += 1;
+        }
+        return out;
+    }
+
+    pub fn Gap(fromSeq: int32) -> int32 {
+        let d: int32 = self.Seq - fromSeq;
+        if (d < 0) { return 0; }
+        return d;
+    }
+}
+
+pub fn NewFeed(si: int32) -> Feed {
+    return new Feed { Si: si, Seq: 0 };
+}

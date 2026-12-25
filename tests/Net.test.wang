@@ -1,0 +1,82 @@
+import "../src/Lib.wang" as c;
+import "../src/Batch.wang" as b;
+import "../src/Net.wang" as n;
+
+@Test
+fn SerieSnapshotRoundTrips() {
+    let ch: c.Chart = c.NewChart(400.0, 300.0);
+    let si: int32 = c.LineSeries(ch, "px", 16711680);
+    var i: int32 = 0;
+    while (i < 40) {
+        c.Push(ch, si, i as float64, (i * 3) as float64);
+        i += 1;
+    }
+    let s: c.Serie = ch.Series.Get(si);
+    let snap: List<float64> = n.SnapshotSerie(s);
+    Assert(snap.Len() == 2 + 40 * 2);
+    Assert(snap.Get(1) as int32 == 40);
+
+    // a second chart rebuilt from the snapshot must hash the same
+    let ch2: c.Chart = c.NewChart(400.0, 300.0);
+    let si2: int32 = c.LineSeries(ch2, "px", 16711680);
+    Assert(n.RestoreSerie(ch2, si2, snap) == 40);
+    Assert(n.SerieHash(ch2.Series.Get(si2)) == n.SerieHash(s));
+}
+
+@Test
+fn CandleSnapshotRoundTrips() {
+    let ch: c.Chart = c.NewChart(400.0, 300.0);
+    let si: int32 = c.CandleSeries(ch, "k", 2236962);
+    c.PushCandle(ch, si, 10.0, 12.0, 9.0, 11.0);
+    c.PushCandle(ch, si, 11.0, 13.0, 10.0, 12.0);
+    let snap: List<float64> = n.SnapshotSerie(ch.Series.Get(si));
+    Assert(snap.Len() == 2 + 2 * 4);
+    let ch2: c.Chart = c.NewChart(400.0, 300.0);
+    let si2: int32 = c.CandleSeries(ch2, "k", 2236962);
+    Assert(n.RestoreSerie(ch2, si2, snap) == 2);
+    Assert(n.SerieHash(ch2.Series.Get(si2)) == n.SerieHash(ch.Series.Get(si)));
+}
+
+@Test
+fn RestoreRefusesMismatchedKind() {
+    let ch: c.Chart = c.NewChart(400.0, 300.0);
+    let li: int32 = c.LineSeries(ch, "line", 1);
+    c.Push(ch, li, 1.0, 2.0);
+    let snap: List<float64> = n.SnapshotSerie(ch.Series.Get(li));
+    let bi: int32 = c.BarSeries(ch, "bar", 2);
+    Assert(n.RestoreSerie(ch, bi, snap) == 0);
+}
+
+@Test
+fn FeedTracksSequenceAndGaps() {
+    let ch: c.Chart = c.NewChart(400.0, 300.0);
+    let si: int32 = c.LineSeries(ch, "px", 1);
+    let f: n.Feed = n.NewFeed(si);
+    var i: int32 = 0;
+    while (i < 10) {
+        Assert(f.Push(ch, i as float64, 1.0));
+        i += 1;
+    }
+    Assert(f.Seq == 10);
+    Assert(f.Gap(4) == 6);
+    let since: List<float64> = f.PointsSince(ch, 4);
+    Assert(since.Len() == 12);
+    Assert(since.Get(0) == 4.0);
+}
+
+@Test
+fn MeshHashIsStableAcrossPacks() {
+    let ch: c.Chart = c.NewChart(400.0, 300.0);
+    let si: int32 = c.LineSeries(ch, "px", 1);
+    c.Push(ch, si, 0.0, 1.0);
+    c.Push(ch, si, 1.0, 3.0);
+    c.Layout(ch);
+    c.FinishAnimation(ch);
+    let a: string = n.MeshHash(b.Pack(ch));
+    let c2: b.Mesh = b.Pack(ch);
+    Assert(n.MeshHash(c2) == a);
+    // and it changes when the data changes
+    c.Push(ch, si, 2.0, 9.0);
+    c.Layout(ch);
+    Assert(n.MeshHash(b.Pack(ch)) != a);
+}

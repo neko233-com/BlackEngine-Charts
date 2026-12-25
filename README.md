@@ -319,3 +319,24 @@ ship AOT.
 Layout is linear in emitted shapes, and shape count is now bounded by the pixel
 width of the plot rather than by how many points you fed in, so a 40k-tick
 series costs the same as a 2k one.
+
+## Networking / determinism
+
+`src/Net.wang` handles the only two things a chart needs on the wire -- ordered
+data delivery and a stable cache key:
+
+- `SnapshotSerie(s)` / `RestoreSerie(ch, si, snap)` -- a serie's points as a flat
+  list (`[kind, count, points...]`); a kind mismatch is refused rather than
+  silently coerced.
+- `SerieHash(s)` / `MeshHash(m)` -- FNV-1a over 1e-4-quantised values. `MeshHash`
+  over a packed `Mesh` is stable across packs, so it works as a shared vertex /
+  texture cache key between peers.
+- `Feed` -- per-serie sequence tracking. `Push` / `PushCandle` only advance `Seq`
+  when the point was actually accepted; `PointsSince(ch, fromSeq)` is the catch-up
+  a reconnecting client asks for, and `Gap(fromSeq)` tells you how far behind it
+  is.
+
+Charts holds no simulation, so there is nothing here to roll back: the server (or
+the lockstep log of the game the chart is drawing) owns the data, and a chart
+peer only ever replays it. If you need the chart itself to be bit-identical,
+`MeshHash` is the assertion to use.

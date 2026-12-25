@@ -1,6 +1,6 @@
 {
   "name": "blackengine-charts",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "kind": "engine-library",
   "entry": "src/Lib.wang",
   "namespace": "Charts.Runtime",

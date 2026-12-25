@@ -370,7 +370,7 @@ fn NewShape(kind: int64, color: int64) -> Shape {
     };
 }
 
-class Chart {
+pub class Chart {
     Vp: Rect;
     Style: Theme;
     XAxis: Axis;

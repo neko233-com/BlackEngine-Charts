@@ -280,3 +280,13 @@ draw call（8 万 shapes 压到 3 次调用），文本单独作为 label 列表
 
 Layout 与输出 Shape 数线性相关，而现在 Shape 数由绘图区像素宽度决定，不再由喂进多少点
 决定：4 万点的序列和 2 千点的序列开销一样。
+
+## 网络同步 / 确定性
+
+`src/Net.wang` 只处理图表上线需要的两件事——有序投递与稳定缓存键：
+
+- `SnapshotSerie(s)` / `RestoreSerie(ch, si, snap)`：把一个 serie 的点打成扁平列表（`[kind, count, points...]`）；类型不匹配直接拒绝，不做静默转换。
+- `SerieHash(s)` / `MeshHash(m)`：1e-4 量化后的 FNV-1a。`MeshHash` 对打包后的 `Mesh` 跨次稳定，可直接当对端共享的顶点/纹理缓存键。
+- `Feed`：按 serie 追踪序号。`Push` / `PushCandle` 只有点真的被接受才推进 `Seq`；`PointsSince(ch, fromSeq)` 就是重连客户端要的追平数据，`Gap(fromSeq)` 告诉它落后多少。
+
+图表本身不含模拟，所以这里没有需要回滚的东西：数据归服务端（或图表所绘那局游戏的锁步日志）所有，图表端只负责重放。若要求图表本身逐位一致，就用 `MeshHash` 做断言。

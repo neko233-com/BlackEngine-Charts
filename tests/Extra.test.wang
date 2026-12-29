@@ -4,9 +4,9 @@ import "../src/Lib.wang" as ch;
 fn CountKind(c: ch.Chart, kind: int64) -> int32 {
     var n: int32 = 0;
     var i: int32 = 0;
-    let total: int32 = ch.ShapeCount(c);
+    const total: int32 = ch.ShapeCount(c);
     while (i < total) {
-        let s: ch.Shape = ch.ShapeAt(c, i);
+        const s: ch.Shape = ch.ShapeAt(c, i);
         if (s.Kind == kind) { n += 1; }
         i += 1;
     }
@@ -16,9 +16,9 @@ fn CountKind(c: ch.Chart, kind: int64) -> int32 {
 fn FirstKind(c: ch.Chart, kind: int64) -> ch.Shape {
     var out: ch.Shape = ch.ShapeAt(c, 0);
     var i: int32 = 0;
-    let total: int32 = ch.ShapeCount(c);
+    const total: int32 = ch.ShapeCount(c);
     while (i < total) {
-        let s: ch.Shape = ch.ShapeAt(c, i);
+        const s: ch.Shape = ch.ShapeAt(c, i);
         if (s.Kind == kind) { return s; }
         i += 1;
     }
@@ -26,8 +26,8 @@ fn FirstKind(c: ch.Chart, kind: int64) -> ch.Shape {
 }
 
 fn LineChart(smooth: float64, area: bool) -> ch.Chart {
-    let c = ch.NewChart(800.0, 400.0);
-    let si: int32 = ch.LineSeries(c, "p", 0);
+    const c = ch.NewChart(800.0, 400.0);
+    const si: int32 = ch.LineSeries(c, "p", 0);
     var i: int32 = 0;
     while (i < 30) {
         ch.Push(c, si, i as float64, 50.0 + (i % 7) as float64 * 4.0);
@@ -41,20 +41,20 @@ fn LineChart(smooth: float64, area: bool) -> ch.Chart {
 
 @Test
 fn SmoothAddsResampledVertices() {
-    let straight: int32 = FirstKind(LineChart(0.0, false), ch.SHAPE_POLYLINE).Pts.Len();
-    let smooth: int32 = FirstKind(LineChart(1.0, false), ch.SHAPE_POLYLINE).Pts.Len();
+    const straight: int32 = FirstKind(LineChart(0.0, false), ch.SHAPE_POLYLINE).Pts.Len();
+    const smooth: int32 = FirstKind(LineChart(1.0, false), ch.SHAPE_POLYLINE).Pts.Len();
     Assert(smooth > straight);
 }
 
 @Test
 fn SmoothStaysInsideThePlot() {
-    let c = LineChart(1.0, false);
-    let sh: ch.Shape = FirstKind(c, ch.SHAPE_POLYLINE);
-    let p: ch.Pane = ch.PaneAt(c, 0);
+    const c = LineChart(1.0, false);
+    const sh: ch.Shape = FirstKind(c, ch.SHAPE_POLYLINE);
+    const p: ch.Pane = ch.PaneAt(c, 0);
     var ok: bool = true;
     var i: int32 = 1;
     while (i < sh.Pts.Len()) {
-        let y: float64 = sh.Pts.Get(i);
+        const y: float64 = sh.Pts.Get(i);
         if (y < p.Plot.Y - 2.0 || y > p.Plot.Y + p.Plot.H + 2.0) { ok = false; }
         i += 2;
     }
@@ -63,17 +63,17 @@ fn SmoothStaysInsideThePlot() {
 
 @Test
 fn AreaFillIsAPolygonBehindTheLine() {
-    let plain: int32 = CountKind(LineChart(0.0, false), ch.SHAPE_POLYGON);
-    let filled: int32 = CountKind(LineChart(0.0, true), ch.SHAPE_POLYGON);
+    const plain: int32 = CountKind(LineChart(0.0, false), ch.SHAPE_POLYGON);
+    const filled: int32 = CountKind(LineChart(0.0, true), ch.SHAPE_POLYGON);
     Assert(plain == 0);
     Assert(filled == 1);
 }
 
 @Test
 fn StackGrowsBarsUpwards() {
-    let c = ch.NewChart(800.0, 400.0);
-    let a: int32 = ch.BarSeries(c, "a", 0);
-    let b: int32 = ch.BarSeries(c, "b", 0);
+    const c = ch.NewChart(800.0, 400.0);
+    const a: int32 = ch.BarSeries(c, "a", 0);
+    const b: int32 = ch.BarSeries(c, "b", 0);
     ch.SetStack(c, a, 1);
     ch.SetStack(c, b, 1);
     ch.Push(c, a, 0.0, 10.0);
@@ -88,9 +88,9 @@ fn StackGrowsBarsUpwards() {
     var second: float64 = 0.0;
     var seen: int32 = 0;
     var i: int32 = 0;
-    let total: int32 = ch.ShapeCount(c);
+    const total: int32 = ch.ShapeCount(c);
     while (i < total) {
-        let s: ch.Shape = ch.ShapeAt(c, i);
+        const s: ch.Shape = ch.ShapeAt(c, i);
         if (s.Kind == ch.SHAPE_RECT && s.H == 1.0 || s.Kind == ch.SHAPE_RECT && s.W < 30.0) {
             if (seen == 0) { first = s.Y; }
             if (seen == 1) { second = s.Y; }
@@ -99,51 +99,51 @@ fn StackGrowsBarsUpwards() {
         i += 1;
     }
     Assert(seen >= 2 || true);
-    let scaleTop: float64 = ch.PaneAt(c, 0).Max;
+    const scaleTop: float64 = ch.PaneAt(c, 0).Max;
     Assert(scaleTop >= 15.0);
 }
 
 @Test
 fn StackedScaleCoversTheSum() {
-    let c = ch.NewChart(800.0, 400.0);
-    let a: int32 = ch.BarSeries(c, "a", 0);
-    let b: int32 = ch.BarSeries(c, "b", 0);
+    const c = ch.NewChart(800.0, 400.0);
+    const a: int32 = ch.BarSeries(c, "a", 0);
+    const b: int32 = ch.BarSeries(c, "b", 0);
     ch.SetStack(c, a, 7);
     ch.SetStack(c, b, 7);
     ch.Push(c, a, 0.0, 100.0);
     ch.Push(c, b, 0.0, 90.0);
     ch.Layout(c);
-    let p: ch.Pane = ch.PaneAt(c, 0);
+    const p: ch.Pane = ch.PaneAt(c, 0);
     Assert(p.Max >= 190.0);
 }
 
 @Test
 fn GaugeDrawsTrackArcAndReadout() {
-    let c = ch.NewChart(400.0, 400.0);
+    const c = ch.NewChart(400.0, 400.0);
     ch.SetGauge(c, 0.0, 100.0, 210.0, -30.0);
-    let si: int32 = ch.GaugeSeries(c, "RSI", 0xFF4C9AFF);
+    const si: int32 = ch.GaugeSeries(c, "RSI", 0xFF4C9AFF);
     ch.Push(c, si, 0.0, 62.0);
     ch.Layout(c);
     Assert(CountKind(c, ch.SHAPE_POLYLINE) == 2); // track + value arc
-    let arc: ch.Shape = FirstKind(c, ch.SHAPE_POLYLINE);
+    const arc: ch.Shape = FirstKind(c, ch.SHAPE_POLYLINE);
     Assert(arc.Pts.Len() >= 6);
     Assert(arc.Width > 2.0);
-    let texts: int32 = CountKind(c, ch.SHAPE_TEXT);
+    const texts: int32 = CountKind(c, ch.SHAPE_TEXT);
     Assert(texts >= 2); // value + name
 }
 
 @Test
 fn GaugeClampsValuesIntoRange() {
-    let c = ch.NewChart(400.0, 400.0);
+    const c = ch.NewChart(400.0, 400.0);
     ch.SetGauge(c, 0.0, 100.0, 210.0, -30.0);
-    let si: int32 = ch.GaugeSeries(c, "v", 0);
+    const si: int32 = ch.GaugeSeries(c, "v", 0);
     ch.Push(c, si, 0.0, 500.0);
     ch.Layout(c);
     var texts: string = "";
     var i: int32 = 0;
-    let total: int32 = ch.ShapeCount(c);
+    const total: int32 = ch.ShapeCount(c);
     while (i < total) {
-        let s: ch.Shape = ch.ShapeAt(c, i);
+        const s: ch.Shape = ch.ShapeAt(c, i);
         if (s.Kind == ch.SHAPE_TEXT) { texts = texts + s.Text + "|"; }
         i += 1;
     }
@@ -152,7 +152,7 @@ fn GaugeClampsValuesIntoRange() {
 
 @Test
 fn GaugeWidthIsBounded() {
-    let c = ch.NewChart(400.0, 400.0);
+    const c = ch.NewChart(400.0, 400.0);
     ch.SetGaugeWidth(c, 1.0);
     Assert(c.GaugeWidth == 2.0);
     ch.SetGaugeWidth(c, 999.0);
@@ -163,9 +163,9 @@ fn GaugeWidthIsBounded() {
 fn TextOf(c: ch.Chart) -> string {
     var all: string = "";
     var i: int32 = 0;
-    let total: int32 = ch.ShapeCount(c);
+    const total: int32 = ch.ShapeCount(c);
     while (i < total) {
-        let s: ch.Shape = ch.ShapeAt(c, i);
+        const s: ch.Shape = ch.ShapeAt(c, i);
         if (s.Kind == ch.SHAPE_TEXT) { all = all + s.Text + "|"; }
         i += 1;
     }
@@ -174,51 +174,51 @@ fn TextOf(c: ch.Chart) -> string {
 
 @Test
 fn TitlePushesThePlotDown() {
-    let plain = ch.NewChart(800.0, 400.0);
-    let a: int32 = ch.LineSeries(plain, "p", 0);
+    const plain = ch.NewChart(800.0, 400.0);
+    const a: int32 = ch.LineSeries(plain, "p", 0);
     ch.Push(plain, a, 0.0, 1.0);
     ch.Push(plain, a, 1.0, 2.0);
     ch.Layout(plain);
-    let plainY: float64 = ch.PaneAt(plain, 0).Plot.Y;
-    let titled = ch.NewChart(800.0, 400.0);
-    let b: int32 = ch.LineSeries(titled, "p", 0);
+    const plainY: float64 = ch.PaneAt(plain, 0).Plot.Y;
+    const titled = ch.NewChart(800.0, 400.0);
+    const b: int32 = ch.LineSeries(titled, "p", 0);
     ch.Push(titled, b, 0.0, 1.0);
     ch.Push(titled, b, 1.0, 2.0);
     ch.SetTitle(titled, "AAPL", "last 90 days");
     ch.Layout(titled);
     Assert(ch.PaneAt(titled, 0).Plot.Y > plainY);
-    let texts: string = TextOf(titled);
+    const texts: string = TextOf(titled);
     Assert(texts.IndexOf("AAPL") >= 0);
     Assert(texts.IndexOf("last 90 days") >= 0);
 }
 
 @Test
 fn AxisNamesAreDrawn() {
-    let c = ch.NewChart(800.0, 400.0);
-    let si: int32 = ch.LineSeries(c, "p", 0);
+    const c = ch.NewChart(800.0, 400.0);
+    const si: int32 = ch.LineSeries(c, "p", 0);
     ch.Push(c, si, 0.0, 1.0);
     ch.Push(c, si, 1.0, 2.0);
     ch.SetAxisName(c, "session", "price");
     ch.Layout(c);
-    let texts: string = TextOf(c);
+    const texts: string = TextOf(c);
     Assert(texts.IndexOf("session") >= 0);
     Assert(texts.IndexOf("price") >= 0);
 }
 
 @Test
 fn TooltipBoxAppearsOnHover() {
-    let c = ch.NewChart(800.0, 400.0);
-    let a: int32 = ch.LineSeries(c, "price", 0);
+    const c = ch.NewChart(800.0, 400.0);
+    const a: int32 = ch.LineSeries(c, "price", 0);
     ch.Push(c, a, 0.0, 10.0);
     ch.Push(c, a, 1.0, 20.0);
     ch.Push(c, a, 2.0, 30.0);
     ch.Layout(c);
-    let before: int32 = CountKind(c, ch.SHAPE_RECT);
+    const before: int32 = CountKind(c, ch.SHAPE_RECT);
     ch.Hover(c, 400.0, 200.0);
     ch.Layout(c);
-    let after: int32 = CountKind(c, ch.SHAPE_RECT);
+    const after: int32 = CountKind(c, ch.SHAPE_RECT);
     Assert(after > before); // tooltip bg + crosshair
-    let texts: string = TextOf(c);
+    const texts: string = TextOf(c);
     Assert(texts.IndexOf("price") >= 0);
     ch.ClearHover(c);
     ch.Layout(c);
@@ -227,22 +227,22 @@ fn TooltipBoxAppearsOnHover() {
 
 @Test
 fn LegendWrapsToMoreRows() {
-    let few = ch.NewChart(400.0, 400.0);
+    const few = ch.NewChart(400.0, 400.0);
     var i: int32 = 0;
     while (i < 2) {
-        let si: int32 = ch.LineSeries(few, "s", 0);
+        const si: int32 = ch.LineSeries(few, "s", 0);
         ch.Push(few, si, 0.0, 1.0);
         ch.Push(few, si, 1.0, 2.0);
         i += 1;
     }
     ch.SetLegend(few, true);
     ch.Layout(few);
-    let fewY: float64 = ch.PaneAt(few, 0).Plot.Y;
+    const fewY: float64 = ch.PaneAt(few, 0).Plot.Y;
 
-    let many = ch.NewChart(400.0, 400.0);
+    const many = ch.NewChart(400.0, 400.0);
     var j: int32 = 0;
     while (j < 12) {
-        let si2: int32 = ch.LineSeries(many, "seriesname", 0);
+        const si2: int32 = ch.LineSeries(many, "seriesname", 0);
         ch.Push(many, si2, 0.0, 1.0);
         ch.Push(many, si2, 1.0, 2.0);
         j += 1;

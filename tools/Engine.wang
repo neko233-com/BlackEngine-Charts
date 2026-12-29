@@ -12,12 +12,12 @@ fn main() {
 }
 
 fn KLine(n: int32, lod: bool) {
-    let c = ch.NewChart(1280.0, 720.0);
+    const c = ch.NewChart(1280.0, 720.0);
     if (!lod) { ch.SetLod(c, false); }
-    let si: int32 = ch.CandleSeries(c, "price", 0);
+    const si: int32 = ch.CandleSeries(c, "price", 0);
     var i: int32 = 0;
     while (i < n) {
-        let base: float64 = 100.0 + Math.Sin(i as float64 * 0.01) * 5.0;
+        const base: float64 = 100.0 + Math.Sin(i as float64 * 0.01) * 5.0;
         ch.PushCandle(c, si, base, base + 1.0, base - 1.0, base + 0.3);
         i += 1;
     }
@@ -26,14 +26,14 @@ fn KLine(n: int32, lod: bool) {
 }
 
 fn KLineMulti() {
-    let c = ch.NewChart(1280.0, 720.0);
-    let k: int32 = ch.CandleSeries(c, "price", 0);
-    let vol: int32 = ch.BarSeries(c, "volume", 0xFF4C9AFF);
-    let pane: int32 = ch.AddPane(c, 0.32);
+    const c = ch.NewChart(1280.0, 720.0);
+    const k: int32 = ch.CandleSeries(c, "price", 0);
+    const vol: int32 = ch.BarSeries(c, "volume", 0xFF4C9AFF);
+    const pane: int32 = ch.AddPane(c, 0.32);
     ch.SetSeriePane(c, vol, pane);
     var i: int32 = 0;
     while (i < 40000) {
-        let base: float64 = 100.0 + Math.Sin(i as float64 * 0.01) * 5.0;
+        const base: float64 = 100.0 + Math.Sin(i as float64 * 0.01) * 5.0;
         ch.PushCandle(c, k, base, base + 1.0, base - 1.0, base + 0.3);
         i += 1;
     }
@@ -47,10 +47,10 @@ fn KLineMulti() {
 }
 
 fn Pie() {
-    let c = ch.NewChart(520.0, 520.0);
+    const c = ch.NewChart(520.0, 520.0);
     ch.SetLegend(c, true);
     ch.SetPie(c, 0.5, -1.5707963267948966);
-    let si: int32 = ch.PieSeries(c, "s", 0);
+    const si: int32 = ch.PieSeries(c, "s", 0);
     var i: int32 = 0;
     while (i < 12) {
         ch.SetSerieLabel(c, si, i, "sector");
@@ -62,12 +62,12 @@ fn Pie() {
 }
 
 fn Text() {
-    let c = ch.NewChart(900.0, 460.0);
+    const c = ch.NewChart(900.0, 460.0);
     ch.SetTitle(c, "AAPL 1D", "engine mesh check");
     ch.SetAxisName(c, "session", "USD");
     ch.SetLegend(c, true);
-    let a: int32 = ch.LineSeries(c, "close", 0xFF4C9AFF);
-    let b: int32 = ch.LineSeries(c, "ma", 0xFFFFB020);
+    const a: int32 = ch.LineSeries(c, "close", 0xFF4C9AFF);
+    const b: int32 = ch.LineSeries(c, "ma", 0xFFFFB020);
     var i: int32 = 0;
     while (i < 200) {
         ch.Push(c, a, i as float64, 100.0 + Math.Sin(i as float64 * 0.2) * 8.0);
@@ -85,11 +85,11 @@ fn BoolText(b: bool) -> string {
 }
 
 fn Report(tag: string, c: ch.Chart) {
-    let shapes: int32 = ch.ShapeCount(c);
-    let m: batch.Mesh = batch.Pack(c);
-    let tris: int32 = batch.TriangleCount(m);
-    let calls: int32 = batch.CallCount(m);
-    let labels: int32 = batch.LabelCount(m);
+    const shapes: int32 = ch.ShapeCount(c);
+    const m: batch.Mesh = batch.Pack(c);
+    const tris: int32 = batch.TriangleCount(m);
+    const calls: int32 = batch.CallCount(m);
+    const labels: int32 = batch.LabelCount(m);
     Io.Println(tag);
     Io.Println("  shapes " + ToString(shapes) + " -> verts " + ToString(batch.VertexCount(m))
     + " tris " + ToString(tris) + " calls " + ToString(calls) + " labels " + ToString(labels));

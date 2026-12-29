@@ -22,21 +22,21 @@ fn Write(path: string, text: string) {
 }
 
 fn KlineVolume() -> string {
-    let c = ch.NewChart(900.0, 520.0);
+    const c = ch.NewChart(900.0, 520.0);
     ch.SetLegend(c, true);
-    let price: int32 = ch.CandleSeries(c, "AAPL", 0);
+    const price: int32 = ch.CandleSeries(c, "AAPL", 0);
     var i: int32 = 0;
     while (i < 120) {
-        let base: float64 = 100.0 + Math.Sin(i as float64 * 0.12) * 6.0 + (i as float64) * 0.05;
-        let o: float64 = base + Math.Sin(i as float64 * 0.9) * 1.2;
-        let cl: float64 = base + Math.Cos(i as float64 * 0.7) * 1.4;
-        let hi: float64 = Math.Max(o, cl) + 1.0 + Math.Abs(Math.Sin(i as float64 * 0.3));
-        let lo: float64 = Math.Min(o, cl) - 1.0 - Math.Abs(Math.Cos(i as float64 * 0.4));
+        const base: float64 = 100.0 + Math.Sin(i as float64 * 0.12) * 6.0 + (i as float64) * 0.05;
+        const o: float64 = base + Math.Sin(i as float64 * 0.9) * 1.2;
+        const cl: float64 = base + Math.Cos(i as float64 * 0.7) * 1.4;
+        const hi: float64 = Math.Max(o, cl) + 1.0 + Math.Abs(Math.Sin(i as float64 * 0.3));
+        const lo: float64 = Math.Min(o, cl) - 1.0 - Math.Abs(Math.Cos(i as float64 * 0.4));
         ch.PushCandle(c, price, o, hi, lo, cl);
         i += 1;
     }
-    let volPane: int32 = ch.AddPane(c, 0.35);
-    let vol: int32 = ch.BarSeries(c, "volume", 0xFF4C9AFF);
+    const volPane: int32 = ch.AddPane(c, 0.35);
+    const vol: int32 = ch.BarSeries(c, "volume", 0xFF4C9AFF);
     ch.SetSeriePane(c, vol, volPane);
     var j: int32 = 0;
     while (j < 120) {
@@ -49,20 +49,20 @@ fn KlineVolume() -> string {
 }
 
 fn MacdDualAxis() -> string {
-    let c = ch.NewChart(900.0, 520.0);
+    const c = ch.NewChart(900.0, 520.0);
     ch.SetLegend(c, true);
-    let price: int32 = ch.LineSeries(c, "close", 0xFF4C9AFF);
-    let macd: int32 = ch.LineSeries(c, "macd", 0xFFFFB020);
+    const price: int32 = ch.LineSeries(c, "close", 0xFF4C9AFF);
+    const macd: int32 = ch.LineSeries(c, "macd", 0xFFFFB020);
     ch.SetSerieAxis(c, macd, 1);
-    let sub: int32 = ch.AddPane(c, 0.4);
+    const sub: int32 = ch.AddPane(c, 0.4);
     ch.SetSeriePane(c, macd, sub);
-    let signal: int32 = ch.LineSeries(c, "signal", 0xFF32D583);
+    const signal: int32 = ch.LineSeries(c, "signal", 0xFF32D583);
     ch.SetSeriePane(c, signal, sub);
     var i: int32 = 0;
     while (i < 160) {
-        let base: float64 = 100.0 + Math.Sin(i as float64 * 0.08) * 5.0;
+        const base: float64 = 100.0 + Math.Sin(i as float64 * 0.08) * 5.0;
         ch.Push(c, price, i as float64, base);
-        let m: float64 = Math.Sin(i as float64 * 0.16) * 2.4;
+        const m: float64 = Math.Sin(i as float64 * 0.16) * 2.4;
         ch.Push(c, macd, i as float64, m);
         ch.Push(c, signal, i as float64, Math.Sin(i as float64 * 0.16 - 0.5) * 2.0);
         i += 1;
@@ -72,11 +72,11 @@ fn MacdDualAxis() -> string {
 }
 
 fn PieDonut() -> string {
-    let c = ch.NewChart(520.0, 520.0);
+    const c = ch.NewChart(520.0, 520.0);
     ch.SetLegend(c, true);
     ch.SetPie(c, 0.55, -1.5707963267948966);
-    let si: int32 = ch.PieSeries(c, "sector", 0);
-    let names: List<string> = List.New();
+    const si: int32 = ch.PieSeries(c, "sector", 0);
+    const names: List<string> = List.New();
     names.Push("AAPL");
     names.Push("MSFT");
     names.Push("NVDA");
@@ -93,11 +93,11 @@ fn PieDonut() -> string {
 }
 
 fn Radar() -> string {
-    let c = ch.NewChart(520.0, 520.0);
+    const c = ch.NewChart(520.0, 520.0);
     ch.SetLegend(c, true);
-    let hero: int32 = ch.RadarSeries(c, "hero", 0);
-    let rival: int32 = ch.RadarSeries(c, "rival", 0xFFFFB020);
-    let axes: List<string> = List.New();
+    const hero: int32 = ch.RadarSeries(c, "hero", 0);
+    const rival: int32 = ch.RadarSeries(c, "rival", 0xFFFFB020);
+    const axes: List<string> = List.New();
     axes.Push("ATK");
     axes.Push("DEF");
     axes.Push("SPD");
@@ -116,17 +116,17 @@ fn Radar() -> string {
 }
 
 fn AreaSmooth() -> string {
-    let c = ch.NewChart(900.0, 460.0);
+    const c = ch.NewChart(900.0, 460.0);
     ch.SetLegend(c, true);
-    let a: int32 = ch.LineSeries(c, "revenue", 0xFF4C9AFF);
-    let b: int32 = ch.LineSeries(c, "cost", 0xFFF97066);
+    const a: int32 = ch.LineSeries(c, "revenue", 0xFF4C9AFF);
+    const b: int32 = ch.LineSeries(c, "cost", 0xFFF97066);
     ch.SetSmooth(c, a, 1.0);
     ch.SetSmooth(c, b, 1.0);
     ch.SetArea(c, a, true);
     ch.SetArea(c, b, true);
     var i: int32 = 0;
     while (i < 36) {
-        let t: float64 = i as float64;
+        const t: float64 = i as float64;
         ch.Push(c, a, t, 60.0 + Math.Sin(t * 0.22) * 18.0 + t * 0.6);
         ch.Push(c, b, t, 40.0 + Math.Cos(t * 0.18) * 10.0 + t * 0.45);
         i += 1;
@@ -136,17 +136,17 @@ fn AreaSmooth() -> string {
 }
 
 fn StackedBars() -> string {
-    let c = ch.NewChart(900.0, 460.0);
+    const c = ch.NewChart(900.0, 460.0);
     ch.SetLegend(c, true);
-    let core: int32 = ch.BarSeries(c, "core", 0xFF4C9AFF);
-    let growth: int32 = ch.BarSeries(c, "growth", 0xFF32D583);
-    let hedge: int32 = ch.BarSeries(c, "hedge", 0xFFFFB020);
+    const core: int32 = ch.BarSeries(c, "core", 0xFF4C9AFF);
+    const growth: int32 = ch.BarSeries(c, "growth", 0xFF32D583);
+    const hedge: int32 = ch.BarSeries(c, "hedge", 0xFFFFB020);
     ch.SetStack(c, core, 0);
     ch.SetStack(c, growth, 0);
     ch.SetStack(c, hedge, 0);
     var i: int32 = 0;
     while (i < 12) {
-        let t: float64 = i as float64;
+        const t: float64 = i as float64;
         ch.Push(c, core, t, 30.0 + Math.Sin(t * 0.5) * 6.0);
         ch.Push(c, growth, t, 14.0 + Math.Cos(t * 0.7) * 8.0);
         ch.Push(c, hedge, t, 6.0 + Math.Sin(t * 1.1) * 4.0);
@@ -157,25 +157,25 @@ fn StackedBars() -> string {
 }
 
 fn Gauge() -> string {
-    let c = ch.NewChart(420.0, 420.0);
+    const c = ch.NewChart(420.0, 420.0);
     ch.SetGauge(c, 0.0, 100.0, 210.0, -30.0);
-    let si: int32 = ch.GaugeSeries(c, "RSI", 0xFF4C9AFF);
+    const si: int32 = ch.GaugeSeries(c, "RSI", 0xFF4C9AFF);
     ch.Push(c, si, 0.0, 62.0);
     ch.Layout(c);
     return svg.ToSvg(c);
 }
 
 fn TooltipTitle() -> string {
-    let c = ch.NewChart(900.0, 460.0);
+    const c = ch.NewChart(900.0, 460.0);
     ch.SetTitle(c, "AAPL  ·  1D", "hover to inspect · BlackEngine-Charts");
     ch.SetAxisName(c, "session", "USD");
     ch.SetLegend(c, true);
-    let price: int32 = ch.LineSeries(c, "close", 0xFF4C9AFF);
-    let ma: int32 = ch.LineSeries(c, "ma20", 0xFFFFB020);
+    const price: int32 = ch.LineSeries(c, "close", 0xFF4C9AFF);
+    const ma: int32 = ch.LineSeries(c, "ma20", 0xFFFFB020);
     ch.SetSmooth(c, price, 0.8);
     var i: int32 = 0;
     while (i < 40) {
-        let t: float64 = i as float64;
+        const t: float64 = i as float64;
         ch.Push(c, price, t, 180.0 + Math.Sin(t * 0.3) * 6.0 + t * 0.15);
         ch.Push(c, ma, t, 182.0 + Math.Sin(t * 0.3 - 0.4) * 4.0 + t * 0.15);
         i += 1;
@@ -186,12 +186,12 @@ fn TooltipTitle() -> string {
 }
 
 fn AnimFrames() {
-    let c = ch.NewChart(640.0, 360.0);
-    let price: int32 = ch.CandleSeries(c, "price", 0);
-    let line: int32 = ch.LineSeries(c, "ma", 0xFFFFB020);
+    const c = ch.NewChart(640.0, 360.0);
+    const price: int32 = ch.CandleSeries(c, "price", 0);
+    const line: int32 = ch.LineSeries(c, "ma", 0xFFFFB020);
     var i: int32 = 0;
     while (i < 60) {
-        let base: float64 = 100.0 + Math.Sin(i as float64 * 0.2) * 5.0;
+        const base: float64 = 100.0 + Math.Sin(i as float64 * 0.2) * 5.0;
         ch.PushCandle(c, price, base, base + 1.4, base - 1.4, base + 0.5);
         ch.Push(c, line, i as float64, base + 2.0);
         i += 1;
@@ -208,7 +208,7 @@ fn AnimFrames() {
 }
 
 fn Index() -> string {
-    let names: List<string> = List.New();
+    const names: List<string> = List.New();
     names.Push("kline_volume");
     names.Push("macd_dual_axis");
     names.Push("pie_donut");
@@ -223,7 +223,7 @@ fn Index() -> string {
     var body: string = "";
     var i: int32 = 0;
     while (i < names.Len()) {
-        let n: string = names.Get(i);
+        const n: string = names.Get(i);
         body = body + "<h2>" + n + "</h2><img src=\"" + n + ".svg\" style=\"max-width:900px;border:1px solid #ddd\"/>";
         i += 1;
     }

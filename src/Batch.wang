@@ -24,7 +24,7 @@
 
 import "Lib.wang" as ch;
 
-pub let VERTEX_STRIDE: int32 = 6;
+pub const VERTEX_STRIDE: int32 = 6;
 
 pub class Call {
     First: int32;
@@ -49,7 +49,7 @@ pub class Mesh {
     H: float64;
 
     fn Chan(color: int64, shift: int64) -> float64 {
-        let v: int64 = (color / shift) % 256;
+        const v: int64 = (color / shift) % 256;
         var f: float64 = (v as float64) / 255.0;
         if (f < 0.0) { f = 0.0; }
         if (f > 1.0) { f = 1.0; }
@@ -70,19 +70,19 @@ pub class Mesh {
     }
 
     fn OpenRun(color: int64) {
-        let n: int32 = self.Calls.Len();
+        const n: int32 = self.Calls.Len();
         if (n > 0) {
-            let last: Call = self.Calls.Get(n - 1);
+            const last: Call = self.Calls.Get(n - 1);
             if (last.Color == color && last.First + last.Count == self.VertexNo()) { return; }
         }
         self.Calls.Push(new Call { First: self.VertexNo(), Count: 0, Color: color });
     }
 
     fn CloseRun(color: int64, before: int32) {
-        let n: int32 = self.Calls.Len();
+        const n: int32 = self.Calls.Len();
         if (n == 0) { return; }
-        let last: Call = self.Calls.Get(n - 1);
-        let now: int32 = self.VertexNo();
+        const last: Call = self.Calls.Get(n - 1);
+        const now: int32 = self.VertexNo();
         if (last.Color == color && last.First + last.Count == before) {
             self.Calls.Set(n - 1, new Call {
                 First: last.First, Count: last.Count + (now - before), Color: color
@@ -93,7 +93,7 @@ pub class Mesh {
     }
 
     fn Tri(color: int64, ax: float64, ay: float64, bx: float64, by: float64, cx: float64, cy: float64) {
-        let before: int32 = self.VertexNo();
+        const before: int32 = self.VertexNo();
         self.OpenRun(color);
         self.PushVertex(ax, ay, color);
         self.PushVertex(bx, by, color);
@@ -103,7 +103,7 @@ pub class Mesh {
 
     fn Quad(color: int64, ax: float64, ay: float64, bx: float64, by: float64,
     cx: float64, cy: float64, dx: float64, dy: float64) {
-        let before: int32 = self.VertexNo();
+        const before: int32 = self.VertexNo();
         self.OpenRun(color);
         self.PushVertex(ax, ay, color);
         self.PushVertex(bx, by, color);
@@ -123,22 +123,22 @@ pub class Mesh {
     // and joined at near-straight angles, and the extra triangles would cost
     // more than the visual gain on a 40k-segment candle chart.
     fn PackPolyline(s: ch.Shape) {
-        let hw: float64 = s.Width * 0.5;
+        const hw: float64 = s.Width * 0.5;
         if (hw <= 0.0) { return; }
         var i: int32 = 0;
         while (i + 3 < s.Pts.Len()) {
-            let x0: float64 = s.Pts.Get(i);
-            let y0: float64 = s.Pts.Get(i + 1);
-            let x1: float64 = s.Pts.Get(i + 2);
-            let y1: float64 = s.Pts.Get(i + 3);
+            const x0: float64 = s.Pts.Get(i);
+            const y0: float64 = s.Pts.Get(i + 1);
+            const x1: float64 = s.Pts.Get(i + 2);
+            const y1: float64 = s.Pts.Get(i + 3);
             var dx: float64 = x1 - x0;
             var dy: float64 = y1 - y0;
-            let len: float64 = Math.Sqrt(dx * dx + dy * dy);
+            const len: float64 = Math.Sqrt(dx * dx + dy * dy);
             if (len > 0.0001) {
                 dx = dx / len;
                 dy = dy / len;
-                let nx: float64 = -dy * hw;
-                let ny: float64 = dx * hw;
+                const nx: float64 = -dy * hw;
+                const ny: float64 = dx * hw;
                 self.Quad(s.Color,
                 x0 + nx, y0 + ny, x1 + nx, y1 + ny,
                 x1 - nx, y1 - ny, x0 - nx, y0 - ny);
@@ -150,7 +150,7 @@ pub class Mesh {
     // Fan from the centroid: correct for pie wedges and star-shaped radar areas,
     // the two polygons the library emits.
     fn PackPolygon(s: ch.Shape) {
-        let count: int32 = s.Pts.Len() / 2;
+        const count: int32 = s.Pts.Len() / 2;
         if (count < 3) { return; }
         var cx: float64 = 0.0;
         var cy: float64 = 0.0;
@@ -164,7 +164,7 @@ pub class Mesh {
         cy = cy / (count as float64);
         i = 0;
         while (i < count) {
-            let j: int32 = (i + 1) % count;
+            const j: int32 = (i + 1) % count;
             self.Tri(s.Color,
             cx, cy,
             s.Pts.Get(i * 2), s.Pts.Get(i * 2 + 1),
@@ -192,12 +192,12 @@ pub class Mesh {
 }
 
 pub fn Pack(c: ch.Chart) -> Mesh {
-    let m: Mesh = new Mesh {
+    const m: Mesh = new Mesh {
         Verts: List.New(), Calls: List.New(), Labels: List.New(),
         W: c.Vp.W, H: c.Vp.H,
     };
     var i: int32 = 0;
-    let total: int32 = ch.ShapeCount(c);
+    const total: int32 = ch.ShapeCount(c);
     while (i < total) {
         m.PackShape(ch.ShapeAt(c, i));
         i += 1;
@@ -219,7 +219,7 @@ pub fn CallCount(m: Mesh) -> int32 {
 
 pub fn CallAt(m: Mesh, i: int32) -> Call {
     if (i < 0 || i >= m.Calls.Len()) { return new Call { First: 0, Count: 0, Color: 0 }; }
-    let src: Call = m.Calls.Get(i);
+    const src: Call = m.Calls.Get(i);
     return new Call { First: src.First, Count: src.Count, Color: src.Color };
 }
 
@@ -231,14 +231,14 @@ pub fn LabelAt(m: Mesh, i: int32) -> Label {
     if (i < 0 || i >= m.Labels.Len()) {
         return new Label { Text: "", X: 0.0, Y: 0.0, Size: 0.0, Align: 0, Color: 0 };
     }
-    let src: Label = m.Labels.Get(i);
+    const src: Label = m.Labels.Get(i);
     return new Label {
         Text: src.Text, X: src.X, Y: src.Y, Size: src.Size, Align: src.Align, Color: src.Color
     };
 }
 
 pub fn VertexAt(m: Mesh, i: int32) -> List<float64> {
-    let out: List<float64> = List.New();
+    const out: List<float64> = List.New();
     if (i < 0 || (i + 1) * VERTEX_STRIDE > m.Verts.Len()) { return out; }
     var k: int32 = 0;
     while (k < VERTEX_STRIDE) {

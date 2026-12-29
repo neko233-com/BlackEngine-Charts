@@ -22,7 +22,7 @@ pub fn ThemesJson() -> string {
 }
 
 pub fn ValidateManifest(text: string) -> Validation {
-    let d = wjson.Parse(text);
+    const d = wjson.Parse(text);
     if (!d.Ok) { return Fail("invalid_json"); }
     if (wjson.KindOf(d.Root) != "object") { return Fail("not_object"); }
     if (wjson.AsString(wjson.Get(d.Root, "name")) != "blackengine-charts") { return Fail("name_mismatch"); }
@@ -35,18 +35,18 @@ pub fn ValidateManifest(text: string) -> Validation {
 }
 
 pub fn ValidateThemes(text: string) -> Validation {
-    let d = wjson.Parse(text);
+    const d = wjson.Parse(text);
     if (!d.Ok) { return Fail("invalid_json"); }
     if (wjson.KindOf(d.Root) != "object") { return Fail("not_object"); }
     if (wjson.AsString(wjson.Get(d.Root, "default")) == "") { return Fail("missing_default"); }
-    let list = wjson.Get(d.Root, "themes");
+    const list = wjson.Get(d.Root, "themes");
     if (wjson.KindOf(list) != "array") { return Fail("missing_themes"); }
     if (wjson.Len(list) < 2) { return Fail("too_few_themes"); }
     var i: int32 = 0;
     while (i < wjson.Len(list)) {
-        let t = wjson.At(list, i);
+        const t = wjson.At(list, i);
         if (wjson.KindOf(t) != "object") { return Fail("theme_not_object"); }
-        let name: string = wjson.AsString(wjson.Get(t, "name"));
+        const name: string = wjson.AsString(wjson.Get(t, "name"));
         if (name != "dark" && name != "light") { return Fail("unknown_theme"); }
         if (wjson.KindOf(wjson.Get(t, "series")) != "array") { return Fail("theme_missing_series"); }
         i += 1;

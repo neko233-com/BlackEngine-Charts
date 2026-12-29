@@ -14,31 +14,31 @@ fn main() {
 }
 
 fn BenchPack() {
-    let c = ch.NewChart(1280.0, 720.0);
-    let si: int32 = ch.CandleSeries(c, "price", 0);
+    const c = ch.NewChart(1280.0, 720.0);
+    const si: int32 = ch.CandleSeries(c, "price", 0);
     var i: int32 = 0;
     while (i < 40000) {
-        let base: float64 = 100.0 + Math.Sin(i as float64 * 0.01) * 5.0;
+        const base: float64 = 100.0 + Math.Sin(i as float64 * 0.01) * 5.0;
         ch.PushCandle(c, si, base, base + 1.0, base - 1.0, base + 0.3);
         i += 1;
     }
     ch.Layout(c);
-    let t0: int64 = Time.NowMs();
+    const t0: int64 = Time.NowMs();
     var m: batch.Mesh = batch.Pack(c);
     var k: int32 = 0;
     while (k < 100) {
         m = batch.Pack(c);
         k += 1;
     }
-    let t1: int64 = Time.NowMs();
+    const t1: int64 = Time.NowMs();
     Io.Println("mesh pack (40k candles, 100 runs)");
     Io.Println("  calls: " + ToString(batch.CallCount(m)) + "  tris: " + ToString(batch.TriangleCount(m))
     + "  pack: " + ToString(t1 - t0) + " ms");
 }
 
 fn BenchCandles(label: string, n: int32, sub: bool) {
-    let c = ch.NewChart(1280.0, 720.0);
-    let price: int32 = ch.CandleSeries(c, "price", 0);
+    const c = ch.NewChart(1280.0, 720.0);
+    const price: int32 = ch.CandleSeries(c, "price", 0);
     var volPane: int32 = 0;
     var vol: int32 = 0;
     if (sub) {
@@ -48,102 +48,102 @@ fn BenchCandles(label: string, n: int32, sub: bool) {
     }
     var i: int32 = 0;
     while (i < n) {
-        let base: float64 = 100.0 + Math.Sin(i as float64 * 0.01) * 5.0;
+        const base: float64 = 100.0 + Math.Sin(i as float64 * 0.01) * 5.0;
         ch.PushCandle(c, price, base, base + 1.5, base - 1.5, base + 0.4);
         if (sub) { ch.Push(c, vol, i as float64, 1000.0 + (i % 900) as float64); }
         i += 1;
     }
-    let t0: int64 = Time.NowMs();
+    const t0: int64 = Time.NowMs();
     ch.Layout(c);
-    let ms: int64 = Time.NowMs() - t0;
+    const ms: int64 = Time.NowMs() - t0;
     Io.Println(label);
     Io.Println("  shapes: " + ToString(ch.ShapeCount(c)) + "  layout: " + ToString(ms) + " ms");
 }
 
 fn BenchLayoutLoop(label: string, n: int32, iters: int32) {
-    let c = ch.NewChart(1280.0, 720.0);
-    let price: int32 = ch.CandleSeries(c, "price", 0);
-    let volPane: int32 = ch.AddPane(c, 0.35);
-    let vol: int32 = ch.BarSeries(c, "volume", 0xFF3366FF);
+    const c = ch.NewChart(1280.0, 720.0);
+    const price: int32 = ch.CandleSeries(c, "price", 0);
+    const volPane: int32 = ch.AddPane(c, 0.35);
+    const vol: int32 = ch.BarSeries(c, "volume", 0xFF3366FF);
     ch.SetSeriePane(c, vol, volPane);
     var i: int32 = 0;
     while (i < n) {
-        let base: float64 = 100.0 + Math.Sin(i as float64 * 0.1) * 5.0;
+        const base: float64 = 100.0 + Math.Sin(i as float64 * 0.1) * 5.0;
         ch.PushCandle(c, price, base, base + 1.5, base - 1.5, base + 0.4);
         ch.Push(c, vol, i as float64, 1000.0 + (i % 900) as float64);
         i += 1;
     }
     ch.Layout(c);
-    let t0: int64 = Time.NowMs();
+    const t0: int64 = Time.NowMs();
     var k: int32 = 0;
     while (k < iters) {
         ch.SetZoom(c, 0.2, 0.9);
         ch.Layout(c);
         k += 1;
     }
-    let ms: int64 = Time.NowMs() - t0;
+    const ms: int64 = Time.NowMs() - t0;
     Io.Println(label);
     Io.Println("  " + ToString(iters) + " layouts: " + ToString(ms) + " ms  (" + ToString(ms * 1000 / iters) + " us/layout)");
 }
 
 fn BenchDense(label: string, n: int32, w: float64, lod: bool) {
-    let c = ch.NewChart(w, 720.0);
-    let price: int32 = ch.CandleSeries(c, "price", 0);
+    const c = ch.NewChart(w, 720.0);
+    const price: int32 = ch.CandleSeries(c, "price", 0);
     var i: int32 = 0;
     while (i < n) {
-        let base: float64 = 100.0 + Math.Sin(i as float64 * 0.01) * 5.0;
+        const base: float64 = 100.0 + Math.Sin(i as float64 * 0.01) * 5.0;
         ch.PushCandle(c, price, base, base + 1.5, base - 1.5, base + 0.4);
         i += 1;
     }
     ch.SetLod(c, lod);
-    let t0: int64 = Time.NowMs();
+    const t0: int64 = Time.NowMs();
     ch.Layout(c);
-    let ms: int64 = Time.NowMs() - t0;
+    const ms: int64 = Time.NowMs() - t0;
     Io.Println(label);
     Io.Println("  shapes: " + ToString(ch.ShapeCount(c)) + "  layout: " + ToString(ms) + " ms");
 }
 
 fn BenchDual(label: string, n: int32) {
-    let c = ch.NewChart(1280.0, 720.0);
-    let price: int32 = ch.CandleSeries(c, "price", 0);
-    let pct: int32 = ch.LineSeries(c, "pct", 0xFFFFB020);
+    const c = ch.NewChart(1280.0, 720.0);
+    const price: int32 = ch.CandleSeries(c, "price", 0);
+    const pct: int32 = ch.LineSeries(c, "pct", 0xFFFFB020);
     ch.SetSerieAxis(c, pct, 1);
-    let sub: int32 = ch.AddPane(c, 0.35);
-    let vol: int32 = ch.BarSeries(c, "volume", 0xFF3366FF);
+    const sub: int32 = ch.AddPane(c, 0.35);
+    const vol: int32 = ch.BarSeries(c, "volume", 0xFF3366FF);
     ch.SetSeriePane(c, vol, sub);
     var i: int32 = 0;
     while (i < n) {
-        let base: float64 = 100.0 + Math.Sin(i as float64 * 0.02) * 5.0;
+        const base: float64 = 100.0 + Math.Sin(i as float64 * 0.02) * 5.0;
         ch.PushCandle(c, price, base, base + 1.5, base - 1.5, base + 0.4);
         ch.Push(c, pct, i as float64, (i % 200) as float64);
         ch.Push(c, vol, i as float64, 1000.0 + (i % 900) as float64);
         i += 1;
     }
     ch.Layout(c);
-    let t0: int64 = Time.NowMs();
+    const t0: int64 = Time.NowMs();
     var k: int32 = 0;
     while (k < 200) {
         ch.SetZoom(c, 0.1, 0.9);
         ch.Layout(c);
         k += 1;
     }
-    let ms: int64 = Time.NowMs() - t0;
+    const ms: int64 = Time.NowMs() - t0;
     Io.Println(label);
     Io.Println("  200 layouts: " + ToString(ms) + " ms  (" + ToString(ms * 1000 / 200) + " us/layout)  shapes: " + ToString(ch.ShapeCount(c)));
 }
 
 fn BenchDecimate(label: string, n: int32, threshold: int32) {
-    let xs: List<float64> = List.New();
-    let ys: List<float64> = List.New();
+    const xs: List<float64> = List.New();
+    const ys: List<float64> = List.New();
     var i: int32 = 0;
     while (i < n) {
         xs.Push(i as float64);
         ys.Push(Math.Sin(i as float64 * 0.001) * 100.0);
         i += 1;
     }
-    let t0: int64 = Time.NowMs();
-    let kept: List<int32> = ch.Decimate(xs, ys, threshold);
-    let ms: int64 = Time.NowMs() - t0;
+    const t0: int64 = Time.NowMs();
+    const kept: List<int32> = ch.Decimate(xs, ys, threshold);
+    const ms: int64 = Time.NowMs() - t0;
     Io.Println(label);
     Io.Println("  kept: " + ToString(kept.Len()) + "  decimate: " + ToString(ms) + " ms");
 }

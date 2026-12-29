@@ -26,14 +26,14 @@ fn HexByte(v: int32) -> string {
 }
 
 fn Rgb(color: int64) -> string {
-    let r: int32 = ((color / 65536) % 256) as int32;
-    let g: int32 = ((color / 256) % 256) as int32;
-    let b: int32 = (color % 256) as int32;
+    const r: int32 = ((color / 65536) % 256) as int32;
+    const g: int32 = ((color / 256) % 256) as int32;
+    const b: int32 = (color % 256) as int32;
     return "#" + HexByte(r) + HexByte(g) + HexByte(b);
 }
 
 fn Alpha(color: int64) -> string {
-    let a: int32 = ((color / 16777216) % 256) as int32;
+    const a: int32 = ((color / 16777216) % 256) as int32;
     return ch.FormatNumber((a as float64) / 255.0, 3);
 }
 
@@ -45,7 +45,7 @@ fn Escape(text: string) -> string {
     var out: string = "";
     var i: int32 = 0;
     while (i < text.Len()) {
-        let c: string = text.Substr(i, 1);
+        const c: string = text.Substr(i, 1);
         if (c == "&") { out = out + "&amp;"; }
         else if (c == "<") { out = out + "&lt;"; }
         else if (c == ">") { out = out + "&gt;"; }
@@ -74,14 +74,14 @@ fn Points(pts: List<float64>) -> string {
 }
 
 pub fn ToSvg(c: ch.Chart) -> string {
-    let w: float64 = c.Vp.W;
-    let h: float64 = c.Vp.H;
+    const w: float64 = c.Vp.W;
+    const h: float64 = c.Vp.H;
     var out: string = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + F(w) + "\" height=\"" + F(h) + "\" viewBox=\"0 0 " + F(w) + " " + F(h) + "\">";
     out = out + "\n<rect x=\"0\" y=\"0\" width=\"" + F(w) + "\" height=\"" + F(h) + "\" fill=\"" + Rgb(c.Style.Bg) + "\"/>";
     var i: int32 = 0;
-    let total: int32 = ch.ShapeCount(c);
+    const total: int32 = ch.ShapeCount(c);
     while (i < total) {
-        let s: ch.Shape = ch.ShapeAt(c, i);
+        const s: ch.Shape = ch.ShapeAt(c, i);
         if (s.Kind == ch.SHAPE_RECT) {
             out = out + "\n<rect x=\"" + F(s.X) + "\" y=\"" + F(s.Y) + "\" width=\"" + F(s.W) + "\" height=\"" + F(s.H) + "\" fill=\"" + Rgb(s.Color) + "\" fill-opacity=\"" + Alpha(s.Color) + "\"/>";
         } else if (s.Kind == ch.SHAPE_POLYLINE) {

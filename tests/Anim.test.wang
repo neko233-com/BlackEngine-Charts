@@ -8,8 +8,8 @@ fn Near(a: float64, b: float64, eps: float64) -> bool {
 }
 
 fn LineChart(animMs: int32) -> ch.Chart {
-    let c = ch.NewChart(800.0, 400.0);
-    let si: int32 = ch.LineSeries(c, "p", 0);
+    const c = ch.NewChart(800.0, 400.0);
+    const si: int32 = ch.LineSeries(c, "p", 0);
     var i: int32 = 0;
     while (i < 40) {
         ch.Push(c, si, i as float64, (i * 3 % 17) as float64);
@@ -22,9 +22,9 @@ fn LineChart(animMs: int32) -> ch.Chart {
 fn CountKind(c: ch.Chart, kind: int64) -> int32 {
     var n: int32 = 0;
     var i: int32 = 0;
-    let total: int32 = ch.ShapeCount(c);
+    const total: int32 = ch.ShapeCount(c);
     while (i < total) {
-        let s: ch.Shape = ch.ShapeAt(c, i);
+        const s: ch.Shape = ch.ShapeAt(c, i);
         if (s.Kind == kind) { n += 1; }
         i += 1;
     }
@@ -33,7 +33,7 @@ fn CountKind(c: ch.Chart, kind: int64) -> int32 {
 
 @Test
 fn TestDefaultIsStatic() {
-    let c = ch.NewChart(400.0, 300.0);
+    const c = ch.NewChart(400.0, 300.0);
     ch.Layout(c);
     Assert(!ch.IsAnimating(c)); // no animation by default
     Assert(Near(ch.AnimationProgress(c), 1.0, 1e-9)); // progress starts at 1
@@ -41,16 +41,16 @@ fn TestDefaultIsStatic() {
 
 @Test
 fn TestSetAnimationStartsAtZero() {
-    let c = LineChart(600);
+    const c = LineChart(600);
     Assert(ch.IsAnimating(c)); // animation armed
     Assert(Near(ch.AnimationProgress(c), 0.0, 1e-9)); // progress starts at 0
 }
 
 @Test
 fn TestAdvanceIsCappedAtOne() {
-    let c = LineChart(600);
+    const c = LineChart(600);
     ch.Advance(c, 200);
-    let eased: float64 = ch.EaseOutCubic(200.0 / 600.0);
+    const eased: float64 = ch.EaseOutCubic(200.0 / 600.0);
     Assert(Near(ch.AnimationProgress(c), eased, 1e-9)); // eased progress
     Assert(ch.AnimationProgress(c) < 1.0); // still running
     ch.Advance(c, 5000);
@@ -60,7 +60,7 @@ fn TestAdvanceIsCappedAtOne() {
 
 @Test
 fn TestFinishJumpsToEnd() {
-    let c = LineChart(600);
+    const c = LineChart(600);
     ch.FinishAnimation(c);
     Assert(Near(ch.AnimationProgress(c), 1.0, 1e-9)); // progress 1
     Assert(!ch.IsAnimating(c)); // not animating
@@ -77,34 +77,34 @@ fn TestEaseOutCubic() {
 
 @Test
 fn TestPartialFrameDrawsFewerShapes() {
-    let full = LineChart(0);
+    const full = LineChart(0);
     ch.Layout(full);
-    let total: int32 = CountKind(full, ch.SHAPE_POLYLINE);
-    let mid = LineChart(600);
+    const total: int32 = CountKind(full, ch.SHAPE_POLYLINE);
+    const mid = LineChart(600);
     ch.Advance(mid, 300);
     ch.Layout(mid);
-    let part: int32 = CountKind(mid, ch.SHAPE_POLYLINE);
+    const part: int32 = CountKind(mid, ch.SHAPE_POLYLINE);
     Assert(part >= 1); // partial frame still draws the curve
     Assert(part <= total); // partial frame never exceeds the full frame
 }
 
 @Test
 fn TestPieSweepGrowsWithProgress() {
-    let c = ch.NewChart(400.0, 400.0);
+    const c = ch.NewChart(400.0, 400.0);
     ch.SetPie(c, 0.0, -1.5707963267948966);
-    let si: int32 = ch.PieSeries(c, "s", 0);
+    const si: int32 = ch.PieSeries(c, "s", 0);
     ch.Push(c, si, 0.0, 3.0);
     ch.Push(c, si, 1.0, 2.0);
     ch.Push(c, si, 2.0, 1.0);
     ch.SetAnimation(c, 400);
     ch.Layout(c);
-    let none: int32 = CountKind(c, ch.SHAPE_POLYGON);
+    const none: int32 = CountKind(c, ch.SHAPE_POLYGON);
     ch.Advance(c, 200);
     ch.Layout(c);
-    let half: int32 = CountKind(c, ch.SHAPE_POLYGON);
+    const half: int32 = CountKind(c, ch.SHAPE_POLYGON);
     ch.FinishAnimation(c);
     ch.Layout(c);
-    let all: int32 = CountKind(c, ch.SHAPE_POLYGON);
+    const all: int32 = CountKind(c, ch.SHAPE_POLYGON);
     Assert(none < half); // sweep grows
     Assert(half <= all); // sweep reaches full
     Assert(all >= 3); // 3 sectors at the end
@@ -112,8 +112,8 @@ fn TestPieSweepGrowsWithProgress() {
 
 @Test
 fn TestRadarExpandsWithProgress() {
-    let c = ch.NewChart(400.0, 400.0);
-    let si: int32 = ch.RadarSeries(c, "r", 0);
+    const c = ch.NewChart(400.0, 400.0);
+    const si: int32 = ch.RadarSeries(c, "r", 0);
     var i: int32 = 0;
     while (i < 5) {
         ch.Push(c, si, i as float64, 10.0 + i as float64);

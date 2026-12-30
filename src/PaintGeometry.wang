@@ -1,0 +1,64 @@
+// Checked WGDL/v1 geometry adapter for existing chart Mesh color runs.
+// Label drawing remains the caller's independent font/atlas pass.
+import "Batch.wang" as MeshBatch;
+import Paint;
+
+pub class GeometryPacket {
+    readonly Ok:bool; readonly Code:string; readonly Data:bytes;
+    readonly Sha256:string; readonly Commands:int32;
+    readonly InputTriangles:int32; readonly LabelCount:int32;
+}
+
+fn Bad(code:string)->GeometryPacket {
+    return new GeometryPacket{Ok:false,Code:code,Data:Bytes.New(0),Sha256:"",Commands:0,InputTriangles:0,LabelCount:0};
+}
+
+fn Channel(color:int64,divisor:int64)->float64 {
+    const value:int64=(color/divisor)%256;return (value as float64)/255.0;
+}
+
+fn Coord(value:float64)->bool {
+    // Comparisons also refuse NaN and infinity before Math.Round or narrowing.
+    return value>= -1000000.0 && value<=1000000.0;
+}
+
+// The caller supplies an already laid out mesh with integer viewport extent.
+// Coordinates quantize to nearest integer via Math.Round; no implicit scale,
+// offset or color reinterpretation. A complete mesh is validated before a
+// private DrawList is allocated; only an owned final packet is published.
+pub fn BuildGeometry(mesh:MeshBatch.Mesh,width:int64,height:int64,clearRGB:int64,maxCommands:int32)->GeometryPacket {
+    if(width<1||width>4096||height<1||height>4096||clearRGB<0||clearRGB>0xffffff||maxCommands<1||maxCommands>4096){return Bad("invalid_surface");}
+    if(mesh.W!=(width as float64)||mesh.H!=(height as float64)){return Bad("viewport_mismatch");}
+    const scalarCount=mesh.Verts.Len();
+    if(scalarCount%18!=0||scalarCount>maxCommands*18){return Bad("triangle_budget_or_stride");}
+    const total=scalarCount/6;
+    if(mesh.Calls.Len()>total/3){return Bad("invalid_runs");}
+    var next:int32=0;
+    for runIndex in 0..mesh.Calls.Len(){
+        const run=mesh.Calls.Get(runIndex);
+        if(run.First!=next||run.Count<3||run.Count%3!=0||run.Count>total-next||run.Color<0||run.Color>0xffffffff){return Bad("invalid_runs");}
+        const red=Channel(run.Color,65536);const green=Channel(run.Color,256);const blue=Channel(run.Color,1);const alpha=Channel(run.Color,16777216);
+        for vertex in next..next+run.Count{
+            const at=vertex*6;
+            if(!Coord(mesh.Verts.Get(at))||!Coord(mesh.Verts.Get(at+1))){return Bad("invalid_coordinate");}
+            if(mesh.Verts.Get(at+2)!=red||mesh.Verts.Get(at+3)!=green||mesh.Verts.Get(at+4)!=blue||mesh.Verts.Get(at+5)!=alpha){return Bad("inconsistent_vertex_color");}
+        }
+        next+=run.Count;
+    }
+    if(next!=total){return Bad("invalid_runs");}
+    const draw=Paint.Create(width,height,clearRGB,maxCommands,0);
+    if(!draw.Ok){return Bad("invalid_surface");}
+    for runIndex in 0..mesh.Calls.Len(){
+        const run=mesh.Calls.Get(runIndex); const rgb=run.Color%16777216;const alpha=run.Color/16777216;
+        var vertex=run.First;const limit=vertex+run.Count;
+        while(vertex<limit){
+            const at=vertex*6;
+            if(!draw.Triangle(Math.Round(mesh.Verts.Get(at)) as int64,Math.Round(mesh.Verts.Get(at+1)) as int64,
+                Math.Round(mesh.Verts.Get(at+6)) as int64,Math.Round(mesh.Verts.Get(at+7)) as int64,
+                Math.Round(mesh.Verts.Get(at+12)) as int64,Math.Round(mesh.Verts.Get(at+13)) as int64,rgb,alpha)){return Bad("paint_admission");}
+            vertex+=3;
+        }
+    }
+    const packet=draw.Packet();if(!packet.Ok){return Bad("paint_packet");}
+    return new GeometryPacket{Ok:true,Code:"",Data:packet.Data,Sha256:packet.Sha256,Commands:packet.Commands,InputTriangles:total/3,LabelCount:mesh.Labels.Len()};
+}

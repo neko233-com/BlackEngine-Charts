@@ -1,5 +1,5 @@
 // 0.5.0 : animation state machine.
-import "../src/Lib.wang" as ch;
+import "../src/Lib.wang" as Charts;
 
 fn Near(a: float64, b: float64, eps: float64) -> bool {
     var d: float64 = a - b;
@@ -7,24 +7,24 @@ fn Near(a: float64, b: float64, eps: float64) -> bool {
     return d <= eps;
 }
 
-fn LineChart(animMs: int32) -> ch.Chart {
-    const c = ch.NewChart(800.0, 400.0);
-    const si: int32 = ch.LineSeries(c, "p", 0);
+fn LineChart(animMs: int32) -> Charts.Chart {
+    const c = Charts.NewChart(800.0, 400.0);
+    const si: int32 = Charts.LineSeries(c, "p", 0);
     var i: int32 = 0;
     while (i < 40) {
-        ch.Push(c, si, i as float64, (i * 3 % 17) as float64);
+        Charts.Push(c, si, i as float64, (i * 3 % 17) as float64);
         i += 1;
     }
-    ch.SetAnimation(c, animMs);
+    Charts.SetAnimation(c, animMs);
     return c;
 }
 
-fn CountKind(c: ch.Chart, kind: int64) -> int32 {
+fn CountKind(c: Charts.Chart, kind: int64) -> int32 {
     var n: int32 = 0;
     var i: int32 = 0;
-    const total: int32 = ch.ShapeCount(c);
+    const total: int32 = Charts.ShapeCount(c);
     while (i < total) {
-        const s: ch.Shape = ch.ShapeAt(c, i);
+        const s: Charts.Shape = Charts.ShapeAt(c, i);
         if (s.Kind == kind) { n += 1; }
         i += 1;
     }
@@ -33,78 +33,78 @@ fn CountKind(c: ch.Chart, kind: int64) -> int32 {
 
 @Test
 fn TestDefaultIsStatic() {
-    const c = ch.NewChart(400.0, 300.0);
-    ch.Layout(c);
-    Assert(!ch.IsAnimating(c)); // no animation by default
-    Assert(Near(ch.AnimationProgress(c), 1.0, 1e-9)); // progress starts at 1
+    const c = Charts.NewChart(400.0, 300.0);
+    Charts.Layout(c);
+    Assert(!Charts.IsAnimating(c)); // no animation by default
+    Assert(Near(Charts.AnimationProgress(c), 1.0, 1e-9)); // progress starts at 1
 }
 
 @Test
 fn TestSetAnimationStartsAtZero() {
     const c = LineChart(600);
-    Assert(ch.IsAnimating(c)); // animation armed
-    Assert(Near(ch.AnimationProgress(c), 0.0, 1e-9)); // progress starts at 0
+    Assert(Charts.IsAnimating(c)); // animation armed
+    Assert(Near(Charts.AnimationProgress(c), 0.0, 1e-9)); // progress starts at 0
 }
 
 @Test
 fn TestAdvanceIsCappedAtOne() {
     const c = LineChart(600);
-    ch.Advance(c, 200);
-    const eased: float64 = ch.EaseOutCubic(200.0 / 600.0);
-    Assert(Near(ch.AnimationProgress(c), eased, 1e-9)); // eased progress
-    Assert(ch.AnimationProgress(c) < 1.0); // still running
-    ch.Advance(c, 5000);
-    Assert(Near(ch.AnimationProgress(c), 1.0, 1e-9)); // clamped to 1
-    Assert(!ch.IsAnimating(c)); // finished
+    Charts.Advance(c, 200);
+    const eased: float64 = Charts.EaseOutCubic(200.0 / 600.0);
+    Assert(Near(Charts.AnimationProgress(c), eased, 1e-9)); // eased progress
+    Assert(Charts.AnimationProgress(c) < 1.0); // still running
+    Charts.Advance(c, 5000);
+    Assert(Near(Charts.AnimationProgress(c), 1.0, 1e-9)); // clamped to 1
+    Assert(!Charts.IsAnimating(c)); // finished
 }
 
 @Test
 fn TestFinishJumpsToEnd() {
     const c = LineChart(600);
-    ch.FinishAnimation(c);
-    Assert(Near(ch.AnimationProgress(c), 1.0, 1e-9)); // progress 1
-    Assert(!ch.IsAnimating(c)); // not animating
+    Charts.FinishAnimation(c);
+    Assert(Near(Charts.AnimationProgress(c), 1.0, 1e-9)); // progress 1
+    Assert(!Charts.IsAnimating(c)); // not animating
 }
 
 @Test
 fn TestEaseOutCubic() {
-    Assert(Near(ch.EaseOutCubic(0.0), 0.0, 1e-9)); // t=0
-    Assert(Near(ch.EaseOutCubic(1.0), 1.0, 1e-9)); // t=1
-    Assert(ch.EaseOutCubic(0.5) > 0.5); // ease-out leads early
-    Assert(Near(ch.EaseOutCubic(1.5), 1.0, 1e-9)); // clamped
-    Assert(Near(ch.EaseOutCubic(-1.0), 0.0, 1e-9)); // clamped low
+    Assert(Near(Charts.EaseOutCubic(0.0), 0.0, 1e-9)); // t=0
+    Assert(Near(Charts.EaseOutCubic(1.0), 1.0, 1e-9)); // t=1
+    Assert(Charts.EaseOutCubic(0.5) > 0.5); // ease-out leads early
+    Assert(Near(Charts.EaseOutCubic(1.5), 1.0, 1e-9)); // clamped
+    Assert(Near(Charts.EaseOutCubic(-1.0), 0.0, 1e-9)); // clamped low
 }
 
 @Test
 fn TestPartialFrameDrawsFewerShapes() {
     const full = LineChart(0);
-    ch.Layout(full);
-    const total: int32 = CountKind(full, ch.SHAPE_POLYLINE);
+    Charts.Layout(full);
+    const total: int32 = CountKind(full, Charts.SHAPE_POLYLINE);
     const mid = LineChart(600);
-    ch.Advance(mid, 300);
-    ch.Layout(mid);
-    const part: int32 = CountKind(mid, ch.SHAPE_POLYLINE);
+    Charts.Advance(mid, 300);
+    Charts.Layout(mid);
+    const part: int32 = CountKind(mid, Charts.SHAPE_POLYLINE);
     Assert(part >= 1); // partial frame still draws the curve
     Assert(part <= total); // partial frame never exceeds the full frame
 }
 
 @Test
 fn TestPieSweepGrowsWithProgress() {
-    const c = ch.NewChart(400.0, 400.0);
-    ch.SetPie(c, 0.0, -1.5707963267948966);
-    const si: int32 = ch.PieSeries(c, "s", 0);
-    ch.Push(c, si, 0.0, 3.0);
-    ch.Push(c, si, 1.0, 2.0);
-    ch.Push(c, si, 2.0, 1.0);
-    ch.SetAnimation(c, 400);
-    ch.Layout(c);
-    const none: int32 = CountKind(c, ch.SHAPE_POLYGON);
-    ch.Advance(c, 200);
-    ch.Layout(c);
-    const half: int32 = CountKind(c, ch.SHAPE_POLYGON);
-    ch.FinishAnimation(c);
-    ch.Layout(c);
-    const all: int32 = CountKind(c, ch.SHAPE_POLYGON);
+    const c = Charts.NewChart(400.0, 400.0);
+    Charts.SetPie(c, 0.0, -1.5707963267948966);
+    const si: int32 = Charts.PieSeries(c, "s", 0);
+    Charts.Push(c, si, 0.0, 3.0);
+    Charts.Push(c, si, 1.0, 2.0);
+    Charts.Push(c, si, 2.0, 1.0);
+    Charts.SetAnimation(c, 400);
+    Charts.Layout(c);
+    const none: int32 = CountKind(c, Charts.SHAPE_POLYGON);
+    Charts.Advance(c, 200);
+    Charts.Layout(c);
+    const half: int32 = CountKind(c, Charts.SHAPE_POLYGON);
+    Charts.FinishAnimation(c);
+    Charts.Layout(c);
+    const all: int32 = CountKind(c, Charts.SHAPE_POLYGON);
     Assert(none < half); // sweep grows
     Assert(half <= all); // sweep reaches full
     Assert(all >= 3); // 3 sectors at the end
@@ -112,20 +112,20 @@ fn TestPieSweepGrowsWithProgress() {
 
 @Test
 fn TestRadarExpandsWithProgress() {
-    const c = ch.NewChart(400.0, 400.0);
-    const si: int32 = ch.RadarSeries(c, "r", 0);
+    const c = Charts.NewChart(400.0, 400.0);
+    const si: int32 = Charts.RadarSeries(c, "r", 0);
     var i: int32 = 0;
     while (i < 5) {
-        ch.Push(c, si, i as float64, 10.0 + i as float64);
+        Charts.Push(c, si, i as float64, 10.0 + i as float64);
         i += 1;
     }
-    ch.SetAnimation(c, 300);
-    ch.Layout(c);
-    Assert(CountKind(c, ch.SHAPE_POLYGON) == 0); // nothing drawn at progress 0
-    ch.Advance(c, 150);
-    ch.Layout(c);
-    Assert(CountKind(c, ch.SHAPE_POLYGON) == 1); // one polygon mid way
-    ch.FinishAnimation(c);
-    ch.Layout(c);
-    Assert(CountKind(c, ch.SHAPE_POLYGON) == 1); // one polygon at the end
+    Charts.SetAnimation(c, 300);
+    Charts.Layout(c);
+    Assert(CountKind(c, Charts.SHAPE_POLYGON) == 0); // nothing drawn at progress 0
+    Charts.Advance(c, 150);
+    Charts.Layout(c);
+    Assert(CountKind(c, Charts.SHAPE_POLYGON) == 1); // one polygon mid way
+    Charts.FinishAnimation(c);
+    Charts.Layout(c);
+    Assert(CountKind(c, Charts.SHAPE_POLYGON) == 1); // one polygon at the end
 }

@@ -1,47 +1,47 @@
-import "../src/Lib.wang" as ch;
+import "../src/Lib.wang" as Charts;
 
-fn DenseCandles(n: int32, w: float64) -> ch.Chart {
-    const c = ch.NewChart(w, 400.0);
-    const si: int32 = ch.CandleSeries(c, "price", 0);
+fn DenseCandles(n: int32, w: float64) -> Charts.Chart {
+    const c = Charts.NewChart(w, 400.0);
+    const si: int32 = Charts.CandleSeries(c, "price", 0);
     var i: int32 = 0;
     while (i < n) {
         const base: float64 = 100.0 + Math.Sin(i as float64 * 0.01) * 5.0;
-        ch.PushCandle(c, si, base, base + 1.5, base - 1.5, base + 0.4);
+        Charts.PushCandle(c, si, base, base + 1.5, base - 1.5, base + 0.4);
         i += 1;
     }
     return c;
 }
 
-fn DenseLine(n: int32, w: float64) -> ch.Chart {
-    const c = ch.NewChart(w, 400.0);
-    const si: int32 = ch.LineSeries(c, "price", 0);
+fn DenseLine(n: int32, w: float64) -> Charts.Chart {
+    const c = Charts.NewChart(w, 400.0);
+    const si: int32 = Charts.LineSeries(c, "price", 0);
     var i: int32 = 0;
     while (i < n) {
-        ch.Push(c, si, i as float64, Math.Sin(i as float64 * 0.01) * 50.0);
+        Charts.Push(c, si, i as float64, Math.Sin(i as float64 * 0.01) * 50.0);
         i += 1;
     }
     return c;
 }
 
-fn CountKind(c: ch.Chart, kind: int64) -> int32 {
+fn CountKind(c: Charts.Chart, kind: int64) -> int32 {
     var n: int32 = 0;
     var i: int32 = 0;
-    const total: int32 = ch.ShapeCount(c);
+    const total: int32 = Charts.ShapeCount(c);
     while (i < total) {
-        const s: ch.Shape = ch.ShapeAt(c, i);
+        const s: Charts.Shape = Charts.ShapeAt(c, i);
         if (s.Kind == kind) { n += 1; }
         i += 1;
     }
     return n;
 }
 
-fn PolylineOf(c: ch.Chart, color: int64) -> ch.Shape {
-    var out: ch.Shape = ch.ShapeAt(c, 0);
+fn PolylineOf(c: Charts.Chart, color: int64) -> Charts.Shape {
+    var out: Charts.Shape = Charts.ShapeAt(c, 0);
     var i: int32 = 0;
-    const total: int32 = ch.ShapeCount(c);
+    const total: int32 = Charts.ShapeCount(c);
     while (i < total) {
-        const s: ch.Shape = ch.ShapeAt(c, i);
-        if (s.Kind == ch.SHAPE_POLYLINE && s.Color == color) { return s; }
+        const s: Charts.Shape = Charts.ShapeAt(c, i);
+        if (s.Kind == Charts.SHAPE_POLYLINE && s.Color == color) { return s; }
         i += 1;
     }
     return out;
@@ -50,32 +50,32 @@ fn PolylineOf(c: ch.Chart, color: int64) -> ch.Shape {
 @Test
 fn DenseCandlesCollapseToOneColumnPerPixel() {
     const c = DenseCandles(40000, 600.0);
-    ch.Layout(c);
+    Charts.Layout(c);
     const cols: float64 = c.Plot.W;
-    Assert((ch.ShapeCount(c) as float64) < (cols + 4.0) * 2.0 + 60.0);
-    Assert(ch.ShapeCount(c) < 1400);
+    Assert((Charts.ShapeCount(c) as float64) < (cols + 4.0) * 2.0 + 60.0);
+    Assert(Charts.ShapeCount(c) < 1400);
 }
 
 @Test
 fn LodCanBeDisabledForRawGeometry() {
     const c = DenseCandles(40000, 600.0);
-    ch.SetLod(c, false);
-    ch.Layout(c);
-    Assert(ch.ShapeCount(c) > 80000);
-    AssertEq(CountKind(c, ch.SHAPE_RECT) > 80000, true);
+    Charts.SetLod(c, false);
+    Charts.Layout(c);
+    Assert(Charts.ShapeCount(c) > 80000);
+    AssertEq(CountKind(c, Charts.SHAPE_RECT) > 80000, true);
 }
 
 @Test
 fn AggregatedCandlesStayInsideThePlot() {
     const c = DenseCandles(40000, 600.0);
-    ch.Layout(c);
+    Charts.Layout(c);
     const top: float64 = c.Plot.Y;
     const bottom: float64 = c.Plot.Y + c.Plot.H;
     var i: int32 = 0;
-    const total: int32 = ch.ShapeCount(c);
+    const total: int32 = Charts.ShapeCount(c);
     while (i < total) {
-        const s: ch.Shape = ch.ShapeAt(c, i);
-        if (s.Kind == ch.SHAPE_RECT && s.W <= 1.0) {
+        const s: Charts.Shape = Charts.ShapeAt(c, i);
+        if (s.Kind == Charts.SHAPE_RECT && s.W <= 1.0) {
             Assert(s.Y >= top - 1.0);
             Assert(s.Y + s.H <= bottom + 1.0);
             Assert(s.X >= c.Plot.X - 1.0);
@@ -87,25 +87,25 @@ fn AggregatedCandlesStayInsideThePlot() {
 
 @Test
 fn AggregatedCandlesPreserveHighLowExtremes() {
-    const c = ch.NewChart(200.0, 400.0);
-    const si: int32 = ch.CandleSeries(c, "p", 0);
+    const c = Charts.NewChart(200.0, 400.0);
+    const si: int32 = Charts.CandleSeries(c, "p", 0);
     var i: int32 = 0;
     while (i < 300) {
-        ch.PushCandle(c, si, 10.0, 10.6, 9.6, 10.2);
+        Charts.PushCandle(c, si, 10.0, 10.6, 9.6, 10.2);
         i += 1;
     }
     // spikes that must survive aggregation
-    ch.PushCandle(c, si, 10.2, 14.0, 10.0, 10.4);
-    ch.PushCandle(c, si, 10.4, 10.6, 6.0, 6.4);
-    ch.Layout(c);
+    Charts.PushCandle(c, si, 10.2, 14.0, 10.0, 10.4);
+    Charts.PushCandle(c, si, 10.4, 10.6, 6.0, 6.4);
+    Charts.Layout(c);
     var rows: int32 = 0;
     var minY: float64 = 1e9;
     var maxY: float64 = -1e9;
     var i2: int32 = 0;
-    const total: int32 = ch.ShapeCount(c);
+    const total: int32 = Charts.ShapeCount(c);
     while (i2 < total) {
-        const s: ch.Shape = ch.ShapeAt(c, i2);
-        if (s.Kind == ch.SHAPE_RECT && s.W <= 1.0 && s.H > 2.0) {
+        const s: Charts.Shape = Charts.ShapeAt(c, i2);
+        if (s.Kind == Charts.SHAPE_RECT && s.W <= 1.0 && s.H > 2.0) {
             rows += 1;
             if (s.Y < minY) { minY = s.Y; }
             if (s.Y + s.H > maxY) { maxY = s.Y + s.H; }
@@ -126,16 +126,16 @@ fn Nearish(a: float64, b: float64, eps: float64) -> bool {
 @Test
 fn SparseCandleChartKeepsOneCandlePerPoint() {
     const c = DenseCandles(40, 600.0);
-    ch.Layout(c);
-    AssertEq(CountKind(c, ch.SHAPE_RECT) >= 80, true);
-    Assert(ch.ShapeCount(c) < 200);
+    Charts.Layout(c);
+    AssertEq(CountKind(c, Charts.SHAPE_RECT) >= 80, true);
+    Assert(Charts.ShapeCount(c) < 200);
 }
 
 @Test
 fn DenseLineSamplesOnePointPerColumn() {
     const c = DenseLine(40000, 600.0);
-    ch.Layout(c);
-    const poly: ch.Shape = PolylineOf(c, ch.ThemeDark().Series.Get(0));
+    Charts.Layout(c);
+    const poly: Charts.Shape = PolylineOf(c, Charts.ThemeDark().Series.Get(0));
     Assert((poly.Pts.Len() as float64) <= (c.Plot.W + 2.0) * 2.0);
     Assert((poly.Pts.Len() as float64) >= 100.0);
 }
@@ -143,34 +143,34 @@ fn DenseLineSamplesOnePointPerColumn() {
 @Test
 fn DenseLineKeepsBothEnds() {
     const c = DenseLine(40000, 600.0);
-    ch.Layout(c);
-    const poly: ch.Shape = PolylineOf(c, ch.ThemeDark().Series.Get(0));
+    Charts.Layout(c);
+    const poly: Charts.Shape = PolylineOf(c, Charts.ThemeDark().Series.Get(0));
     Assert(Nearish(poly.Pts.Get(0), c.Plot.X + 0.5, 1e-6));
     Assert(poly.Pts.Get(poly.Pts.Len() - 2) <= c.Plot.X + c.Plot.W + 0.5);
 }
 
 @Test
 fn ZoomingInRestoresFullDetail() {
-    const c = ch.NewChart(600.0, 400.0);
-    const si: int32 = ch.CandleSeries(c, "price", 0);
+    const c = Charts.NewChart(600.0, 400.0);
+    const si: int32 = Charts.CandleSeries(c, "price", 0);
     var i: int32 = 0;
     while (i < 3000) {
         const base: float64 = 100.0 + Math.Sin(i as float64 * 0.05) * 5.0;
-        ch.PushCandle(c, si, base, base + 1.5, base - 1.5, base + 0.4);
+        Charts.PushCandle(c, si, base, base + 1.5, base - 1.5, base + 0.4);
         i += 1;
     }
-    ch.SetZoom(c, 0.0, 0.02);
-    ch.Layout(c);
+    Charts.SetZoom(c, 0.0, 0.02);
+    Charts.Layout(c);
     const vis: int32 = c.VisEnd - c.VisStart + 1;
     Assert(vis <= 80);
     // 61 candles over ~530px -> bands wider than 1px -> raw path, 2 shapes each
-    Assert(ch.ShapeCount(c) >= vis * 2);
+    Assert(Charts.ShapeCount(c) >= vis * 2);
 }
 
 @Test
 fn LodStateDefaultsOn() {
-    const c = ch.NewChart(100.0, 100.0);
+    const c = Charts.NewChart(100.0, 100.0);
     Assert(c.Lod);
-    ch.SetLod(c, false);
+    Charts.SetLod(c, false);
     Assert(!c.Lod);
 }

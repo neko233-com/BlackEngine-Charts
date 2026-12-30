@@ -1,0 +1,48 @@
+import "../src/Lib.wang" as Charts;
+import "../src/Batch.wang" as MeshBatch;
+import "../src/PaintGeometry.wang" as ChartPaint;
+import Paint;
+
+fn QuadMesh(color:int64)->MeshBatch.Mesh {
+    const mesh=new MeshBatch.Mesh{Verts:List.New(),Calls:List.New(),Labels:List.New(),W:7.0,H:5.0};
+    const shape=Charts.ShapeAt(Charts.NewChart(7.0,5.0),0);shape.Kind=Charts.SHAPE_RECT;
+    shape.Color=color;shape.X=1.0;shape.Y=1.0;shape.W=2.0;shape.H=2.0;
+    mesh.PackShape(shape);return mesh;
+}
+
+@Test
+fn ExactArgbAndIndependentPixels(){
+    const mesh=QuadMesh(0x80ff0000);
+    const p=ChartPaint.BuildGeometry(mesh,7,5,0,2);Assert(p.Ok);AssertEq(p.Commands,2);AssertEq(p.InputTriangles,2);AssertEq(p.LabelCount,0);
+    // Independent little-endian WGDL header and two ordered ARGB128 triangles.
+    AssertEq(Crypto.HexEncode(p.Data),"5747444c01002000070000000500000002000000000000000000000000000000028000000000ff0001000000010000000100000003000000030000000300000000000000000000000700000005000000028000000000ff0003000000010000000100000001000000030000000300000000000000000000000700000005000000");
+    AssertEq(p.Data.Len(),128);const info=Paint.InspectPacket(p.Data);Assert(info.Ok);AssertEq(info.Count,2);AssertEq(info.Sha256,p.Sha256);
+    const result=Paint.RenderCpuV1(p.Data,7,5,128);Assert(result.Ok);AssertEq(result.Data.Len(),140);
+    for y in 0..5{for x in 0..7{const at=(y*7+x)*4;var red:int32=0;if(x>=1&&x<3&&y>=1&&y<3){red=128;}
+        AssertEq(result.Data[at],red);AssertEq(result.Data[at+1],0);AssertEq(result.Data[at+2],0);AssertEq(result.Data[at+3],255);}}
+    const zero=ChartPaint.BuildGeometry(QuadMesh(0x00ff0000),7,5,0,2);Assert(zero.Ok);AssertEq(zero.Commands,0);AssertEq(zero.InputTriangles,2);
+    AssertEq(mesh.Verts.Len(),36);AssertEq(mesh.Calls.Len(),1);
+}
+
+@Test
+fn RefusalBeforePacketAndNoMeshMutation(){
+    const mesh=QuadMesh(0xff123456);const good=ChartPaint.BuildGeometry(mesh,7,5,0,2);Assert(good.Ok);
+    const tooSmall=ChartPaint.BuildGeometry(mesh,7,5,0,1);Assert(!tooSmall.Ok);AssertEq(tooSmall.Data.Len(),0);
+    Assert(!ChartPaint.BuildGeometry(mesh,8,5,0,2).Ok);Assert(!ChartPaint.BuildGeometry(mesh,7,5,-1,2).Ok);
+    const run=mesh.Calls.Get(0);run.First=1;Assert(!ChartPaint.BuildGeometry(mesh,7,5,0,2).Ok);run.First=0;
+    run.Count=3;Assert(!ChartPaint.BuildGeometry(mesh,7,5,0,2).Ok);run.Count=6;
+    const old=mesh.Verts.Get(2);mesh.Verts.Set(2,0.0);Assert(!ChartPaint.BuildGeometry(mesh,7,5,0,2).Ok);mesh.Verts.Set(2,old);
+    const x=mesh.Verts.Get(0);mesh.Verts.Set(0,1000001.0);Assert(!ChartPaint.BuildGeometry(mesh,7,5,0,2).Ok);mesh.Verts.Set(0,x);
+    mesh.Verts.Push(0.0);Assert(!ChartPaint.BuildGeometry(mesh,7,5,0,2).Ok);mesh.Verts.Pop();
+    AssertEq(ChartPaint.BuildGeometry(mesh,7,5,0,2).Sha256,good.Sha256);
+}
+
+@Test
+fn RealChartLabelsRemainSeparate(){
+    const chart=Charts.NewChart(160.0,96.0);Charts.SetLegend(chart,true);
+    const serie=Charts.LineSeries(chart,"Price",0xff4080c0);Assert(Charts.Push(chart,serie,0.0,1.0));Assert(Charts.Push(chart,serie,1.0,3.0));Assert(Charts.Push(chart,serie,2.0,2.0));Charts.Layout(chart);
+    const mesh=MeshBatch.Pack(chart);const labels=MeshBatch.LabelCount(mesh);Assert(labels>0);
+    const geometry=ChartPaint.BuildGeometry(mesh,160,96,0x101010,512);Assert(geometry.Ok);Assert(geometry.Commands>0);AssertEq(geometry.LabelCount,labels);
+    AssertEq(geometry.InputTriangles,MeshBatch.TriangleCount(mesh));AssertEq(MeshBatch.LabelCount(mesh),labels);
+    Assert(Paint.InspectPacket(geometry.Data).Ok);Assert(Paint.RenderCpuV1(geometry.Data,160,96,1000000).Ok);
+}

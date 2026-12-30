@@ -6,7 +6,7 @@
 //   Charts.Runtime.Component-> zoom / pan / tooltip entry points
 //   Charts.Runtime.Resource -> this file (validation only, not part of runtime)
 
-import wjson;
+import WangJson;
 
 pub class Validation {
     Ok: bool;
@@ -22,33 +22,33 @@ pub fn ThemesJson() -> string {
 }
 
 pub fn ValidateManifest(text: string) -> Validation {
-    const d = wjson.Parse(text);
+    const d = WangJson.Parse(text);
     if (!d.Ok) { return Fail("invalid_json"); }
-    if (wjson.KindOf(d.Root) != "object") { return Fail("not_object"); }
-    if (wjson.AsString(wjson.Get(d.Root, "name")) != "blackengine-charts") { return Fail("name_mismatch"); }
-    if (wjson.AsString(wjson.Get(d.Root, "kind")) != "engine-library") { return Fail("bad_kind"); }
-    if (wjson.AsString(wjson.Get(d.Root, "entry")) != "src/Lib.wang") { return Fail("entry_mismatch"); }
-    if (wjson.AsString(wjson.Get(d.Root, "namespace")) != "Charts.Runtime") { return Fail("namespace_mismatch"); }
-    if (wjson.KindOf(wjson.Get(d.Root, "series")) != "array") { return Fail("missing_series"); }
-    if (!wjson.HasKey(d.Root, "capabilities")) { return Fail("missing_capabilities"); }
+    if (WangJson.KindOf(d.Root) != "object") { return Fail("not_object"); }
+    if (WangJson.AsString(WangJson.Get(d.Root, "name")) != "blackengine-charts") { return Fail("name_mismatch"); }
+    if (WangJson.AsString(WangJson.Get(d.Root, "kind")) != "engine-library") { return Fail("bad_kind"); }
+    if (WangJson.AsString(WangJson.Get(d.Root, "entry")) != "src/Lib.wang") { return Fail("entry_mismatch"); }
+    if (WangJson.AsString(WangJson.Get(d.Root, "namespace")) != "Charts.Runtime") { return Fail("namespace_mismatch"); }
+    if (WangJson.KindOf(WangJson.Get(d.Root, "series")) != "array") { return Fail("missing_series"); }
+    if (!WangJson.HasKey(d.Root, "capabilities")) { return Fail("missing_capabilities"); }
     return new Validation { Ok: true, Error: "" };
 }
 
 pub fn ValidateThemes(text: string) -> Validation {
-    const d = wjson.Parse(text);
+    const d = WangJson.Parse(text);
     if (!d.Ok) { return Fail("invalid_json"); }
-    if (wjson.KindOf(d.Root) != "object") { return Fail("not_object"); }
-    if (wjson.AsString(wjson.Get(d.Root, "default")) == "") { return Fail("missing_default"); }
-    const list = wjson.Get(d.Root, "themes");
-    if (wjson.KindOf(list) != "array") { return Fail("missing_themes"); }
-    if (wjson.Len(list) < 2) { return Fail("too_few_themes"); }
+    if (WangJson.KindOf(d.Root) != "object") { return Fail("not_object"); }
+    if (WangJson.AsString(WangJson.Get(d.Root, "default")) == "") { return Fail("missing_default"); }
+    const list = WangJson.Get(d.Root, "themes");
+    if (WangJson.KindOf(list) != "array") { return Fail("missing_themes"); }
+    if (WangJson.Len(list) < 2) { return Fail("too_few_themes"); }
     var i: int32 = 0;
-    while (i < wjson.Len(list)) {
-        const t = wjson.At(list, i);
-        if (wjson.KindOf(t) != "object") { return Fail("theme_not_object"); }
-        const name: string = wjson.AsString(wjson.Get(t, "name"));
+    while (i < WangJson.Len(list)) {
+        const t = WangJson.At(list, i);
+        if (WangJson.KindOf(t) != "object") { return Fail("theme_not_object"); }
+        const name: string = WangJson.AsString(WangJson.Get(t, "name"));
         if (name != "dark" && name != "light") { return Fail("unknown_theme"); }
-        if (wjson.KindOf(wjson.Get(t, "series")) != "array") { return Fail("theme_missing_series"); }
+        if (WangJson.KindOf(WangJson.Get(t, "series")) != "array") { return Fail("theme_missing_series"); }
         i += 1;
     }
     return new Validation { Ok: true, Error: "" };

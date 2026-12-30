@@ -6,4 +6,5 @@ description = "Engine-grade charting runtime for BlackEngine (XCharts-aligned): 
 authors = ["Neko"]
 
 [dependencies]
-wjson = { git = "https://github.com/neko233-com/wang-json", tag = "v0.1.0" }
+WangJson = { git = "https://github.com/neko233-com/wang-json", branch = "main" }
+Paint = { git_package = { origin = "https://github.com/neko233-com/wang-gui", tag = "drawlist-v0.2.0", subdir = "drawlist" } }

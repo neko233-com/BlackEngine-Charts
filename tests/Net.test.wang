@@ -1,57 +1,57 @@
-import "../src/Lib.wang" as c;
-import "../src/Batch.wang" as b;
-import "../src/Net.wang" as n;
+import "../src/Lib.wang" as Charts;
+import "../src/Batch.wang" as MeshBatch;
+import "../src/Net.wang" as ChartNetwork;
 
 @Test
 fn SerieSnapshotRoundTrips() {
-    const ch: c.Chart = c.NewChart(400.0, 300.0);
-    const si: int32 = c.LineSeries(ch, "px", 16711680);
+    const ch: Charts.Chart = Charts.NewChart(400.0, 300.0);
+    const si: int32 = Charts.LineSeries(ch, "px", 16711680);
     var i: int32 = 0;
     while (i < 40) {
-        c.Push(ch, si, i as float64, (i * 3) as float64);
+        Charts.Push(ch, si, i as float64, (i * 3) as float64);
         i += 1;
     }
-    const s: c.Serie = ch.Series.Get(si);
-    const snap: List<float64> = n.SnapshotSerie(s);
+    const s: Charts.Serie = ch.Series.Get(si);
+    const snap: List<float64> = ChartNetwork.SnapshotSerie(s);
     Assert(snap.Len() == 2 + 40 * 2);
     Assert(snap.Get(1) as int32 == 40);
 
     // a second chart rebuilt from the snapshot must hash the same
-    const ch2: c.Chart = c.NewChart(400.0, 300.0);
-    const si2: int32 = c.LineSeries(ch2, "px", 16711680);
-    Assert(n.RestoreSerie(ch2, si2, snap) == 40);
-    Assert(n.SerieHash(ch2.Series.Get(si2)) == n.SerieHash(s));
+    const ch2: Charts.Chart = Charts.NewChart(400.0, 300.0);
+    const si2: int32 = Charts.LineSeries(ch2, "px", 16711680);
+    Assert(ChartNetwork.RestoreSerie(ch2, si2, snap) == 40);
+    Assert(ChartNetwork.SerieHash(ch2.Series.Get(si2)) == ChartNetwork.SerieHash(s));
 }
 
 @Test
 fn CandleSnapshotRoundTrips() {
-    const ch: c.Chart = c.NewChart(400.0, 300.0);
-    const si: int32 = c.CandleSeries(ch, "k", 2236962);
-    c.PushCandle(ch, si, 10.0, 12.0, 9.0, 11.0);
-    c.PushCandle(ch, si, 11.0, 13.0, 10.0, 12.0);
-    const snap: List<float64> = n.SnapshotSerie(ch.Series.Get(si));
+    const ch: Charts.Chart = Charts.NewChart(400.0, 300.0);
+    const si: int32 = Charts.CandleSeries(ch, "k", 2236962);
+    Charts.PushCandle(ch, si, 10.0, 12.0, 9.0, 11.0);
+    Charts.PushCandle(ch, si, 11.0, 13.0, 10.0, 12.0);
+    const snap: List<float64> = ChartNetwork.SnapshotSerie(ch.Series.Get(si));
     Assert(snap.Len() == 2 + 2 * 4);
-    const ch2: c.Chart = c.NewChart(400.0, 300.0);
-    const si2: int32 = c.CandleSeries(ch2, "k", 2236962);
-    Assert(n.RestoreSerie(ch2, si2, snap) == 2);
-    Assert(n.SerieHash(ch2.Series.Get(si2)) == n.SerieHash(ch.Series.Get(si)));
+    const ch2: Charts.Chart = Charts.NewChart(400.0, 300.0);
+    const si2: int32 = Charts.CandleSeries(ch2, "k", 2236962);
+    Assert(ChartNetwork.RestoreSerie(ch2, si2, snap) == 2);
+    Assert(ChartNetwork.SerieHash(ch2.Series.Get(si2)) == ChartNetwork.SerieHash(ch.Series.Get(si)));
 }
 
 @Test
 fn RestoreRefusesMismatchedKind() {
-    const ch: c.Chart = c.NewChart(400.0, 300.0);
-    const li: int32 = c.LineSeries(ch, "line", 1);
-    c.Push(ch, li, 1.0, 2.0);
-    const snap: List<float64> = n.SnapshotSerie(ch.Series.Get(li));
-    const bi: int32 = c.BarSeries(ch, "bar", 2);
-    Assert(n.RestoreSerie(ch, bi, snap) == 0);
+    const ch: Charts.Chart = Charts.NewChart(400.0, 300.0);
+    const li: int32 = Charts.LineSeries(ch, "line", 1);
+    Charts.Push(ch, li, 1.0, 2.0);
+    const snap: List<float64> = ChartNetwork.SnapshotSerie(ch.Series.Get(li));
+    const bi: int32 = Charts.BarSeries(ch, "bar", 2);
+    Assert(ChartNetwork.RestoreSerie(ch, bi, snap) == 0);
 }
 
 @Test
 fn FeedTracksSequenceAndGaps() {
-    const ch: c.Chart = c.NewChart(400.0, 300.0);
-    const si: int32 = c.LineSeries(ch, "px", 1);
-    const f: n.Feed = n.NewFeed(si);
+    const ch: Charts.Chart = Charts.NewChart(400.0, 300.0);
+    const si: int32 = Charts.LineSeries(ch, "px", 1);
+    const f: ChartNetwork.Feed = ChartNetwork.NewFeed(si);
     var i: int32 = 0;
     while (i < 10) {
         Assert(f.Push(ch, i as float64, 1.0));
@@ -66,17 +66,17 @@ fn FeedTracksSequenceAndGaps() {
 
 @Test
 fn MeshHashIsStableAcrossPacks() {
-    const ch: c.Chart = c.NewChart(400.0, 300.0);
-    const si: int32 = c.LineSeries(ch, "px", 1);
-    c.Push(ch, si, 0.0, 1.0);
-    c.Push(ch, si, 1.0, 3.0);
-    c.Layout(ch);
-    c.FinishAnimation(ch);
-    const a: string = n.MeshHash(b.Pack(ch));
-    const c2: b.Mesh = b.Pack(ch);
-    Assert(n.MeshHash(c2) == a);
+    const ch: Charts.Chart = Charts.NewChart(400.0, 300.0);
+    const si: int32 = Charts.LineSeries(ch, "px", 1);
+    Charts.Push(ch, si, 0.0, 1.0);
+    Charts.Push(ch, si, 1.0, 3.0);
+    Charts.Layout(ch);
+    Charts.FinishAnimation(ch);
+    const a: string = ChartNetwork.MeshHash(MeshBatch.Pack(ch));
+    const c2: MeshBatch.Mesh = MeshBatch.Pack(ch);
+    Assert(ChartNetwork.MeshHash(c2) == a);
     // and it changes when the data changes
-    c.Push(ch, si, 2.0, 9.0);
-    c.Layout(ch);
-    Assert(n.MeshHash(b.Pack(ch)) != a);
+    Charts.Push(ch, si, 2.0, 9.0);
+    Charts.Layout(ch);
+    Assert(ChartNetwork.MeshHash(MeshBatch.Pack(ch)) != a);
 }

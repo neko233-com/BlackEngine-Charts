@@ -5,18 +5,18 @@
 // things only: the data behind a serie arrives in order and a late joiner can
 // catch up from a sequence number, and the packed mesh has a hash stable enough
 // to use as a shared cache key.
-import "./Lib.wang" as c;
-import "./Batch.wang" as b;
+import "./Lib.wang" as ChartData;
+import "./Batch.wang" as ChartMeshes;
 
 // Everything a series needs to be rebuilt on another peer.
 // [kind, count, then per point: x,y] for line/bar/scatter,
 // [kind, count, then per candle: open,high,low,close] for candles.
-pub fn SnapshotSerie(s: c.Serie) -> List<float64> {
+pub fn SnapshotSerie(s: ChartData.Serie) -> List<float64> {
     const out: List<float64> = List.New();
     out.Push(s.Kind as float64);
     out.Push(s.Xs.Len() as float64);
     var i: int32 = 0;
-    if (s.Kind == c.CHART_CANDLE) {
+    if (s.Kind == ChartData.CHART_CANDLE) {
         while (i < s.Open.Len()) {
             out.Push(s.Open.Get(i));
             out.Push(s.High.Get(i));
@@ -36,18 +36,18 @@ pub fn SnapshotSerie(s: c.Serie) -> List<float64> {
 
 // Pushes a snapshot into serie `si` of a chart through the public API. Returns
 // the number of points added, 0 when the snapshot's kind does not match.
-pub fn RestoreSerie(ch: c.Chart, si: int32, data: List<float64>) -> int32 {
-    const s: c.Serie = ch.Series.Get(si);
+pub fn RestoreSerie(ch: ChartData.Chart, si: int32, data: List<float64>) -> int32 {
+    const s: ChartData.Serie = ch.Series.Get(si);
     if (data.Len() < 2) { return 0; }
     if (data.Get(0) as int32 != s.Kind as int32) { return 0; }
     const n: int32 = data.Get(1) as int32;
     var added: int32 = 0;
     var i: int32 = 0;
-    if (s.Kind == c.CHART_CANDLE) {
+    if (s.Kind == ChartData.CHART_CANDLE) {
         while (i < n) {
             const o: int32 = 2 + i * 4;
             if (o + 3 >= data.Len()) { return added; }
-            c.PushCandle(ch, si, data.Get(o), data.Get(o + 1), data.Get(o + 2), data.Get(o + 3));
+            ChartData.PushCandle(ch, si, data.Get(o), data.Get(o + 1), data.Get(o + 2), data.Get(o + 3));
             added += 1;
             i += 1;
         }
@@ -55,7 +55,7 @@ pub fn RestoreSerie(ch: c.Chart, si: int32, data: List<float64>) -> int32 {
         while (i < n) {
             const o: int32 = 2 + i * 2;
             if (o + 1 >= data.Len()) { return added; }
-            c.Push(ch, si, data.Get(o), data.Get(o + 1));
+            ChartData.Push(ch, si, data.Get(o), data.Get(o + 1));
             added += 1;
             i += 1;
         }
@@ -66,12 +66,12 @@ pub fn RestoreSerie(ch: c.Chart, si: int32, data: List<float64>) -> int32 {
 // FNV-1a over the 1e-4-quantised points. Two peers that packed the same data get
 // the same key, so a texture/vertex cache can be shared without trusting either
 // side's float formatting.
-pub fn SerieHash(s: c.Serie) -> string {
+pub fn SerieHash(s: ChartData.Serie) -> string {
     var h: int64 = FnvSeed();
     h = Fnv64(h, s.Kind as int32);
     h = Fnv64(h, s.Xs.Len());
     var i: int32 = 0;
-    if (s.Kind == c.CHART_CANDLE) {
+    if (s.Kind == ChartData.CHART_CANDLE) {
         while (i < s.Open.Len()) {
             h = Fnv64(h, Quant(s.Open.Get(i)));
             h = Fnv64(h, Quant(s.High.Get(i)));
@@ -90,7 +90,7 @@ pub fn SerieHash(s: c.Serie) -> string {
 }
 
 // Hash of the packed mesh: same chart state -> same key on every peer.
-pub fn MeshHash(m: b.Mesh) -> string {
+pub fn MeshHash(m: ChartMeshes.Mesh) -> string {
     var h: int64 = FnvSeed();
     h = Fnv64(h, m.Verts.Len());
     var i: int32 = 0;
@@ -128,25 +128,25 @@ pub class Feed {
     Si: int32;
     Seq: int32;
 
-    pub fn Push(ch: c.Chart, x: float64, y: float64) -> bool {
-        if (!c.Push(ch, self.Si, x, y)) { return false; }
+    pub fn Push(ch: ChartData.Chart, x: float64, y: float64) -> bool {
+        if (!ChartData.Push(ch, self.Si, x, y)) { return false; }
         self.Seq += 1;
         return true;
     }
 
-    pub fn PushCandle(ch: c.Chart, open: float64, high: float64, low: float64, close: float64) -> bool {
-        if (!c.PushCandle(ch, self.Si, open, high, low, close)) { return false; }
+    pub fn PushCandle(ch: ChartData.Chart, open: float64, high: float64, low: float64, close: float64) -> bool {
+        if (!ChartData.PushCandle(ch, self.Si, open, high, low, close)) { return false; }
         self.Seq += 1;
         return true;
     }
 
     // Points appended after fromSeq, as a flat [x,y,...] list: what a reconnecting
     // client asks for once it reports its own Seq.
-    pub fn PointsSince(ch: c.Chart, fromSeq: int32) -> List<float64> {
+    pub fn PointsSince(ch: ChartData.Chart, fromSeq: int32) -> List<float64> {
         const out: List<float64> = List.New();
         var skip: int32 = fromSeq;
         if (skip < 0) { skip = 0; }
-        const s: c.Serie = ch.Series.Get(self.Si);
+        const s: ChartData.Serie = ch.Series.Get(self.Si);
         var i: int32 = skip;
         while (i < s.Xs.Len()) {
             out.Push(s.Xs.Get(i));

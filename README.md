@@ -36,24 +36,24 @@ Rule of thumb:
 ## Quick start
 
 ```wang
-import "BlackEngine-Charts/src/Lib.wang" as ch;
+import "BlackEngine-Charts/src/Lib.wang" as Charts;
 
-let chart = ch.NewChart(640.0, 320.0);
-ch.SetTheme(chart, ch.ThemeDark());
+const chart = Charts.NewChart(640.0, 320.0);
+Charts.SetTheme(chart, Charts.ThemeDark());
 
-let close = ch.LineSeries(chart, "close", 0);          // 0 = take theme palette colour
-let volume = ch.BarSeries(chart, "volume", 0xFF3366FF);
+const close = Charts.LineSeries(chart, "close", 0);          // 0 = take theme palette colour
+const volume = Charts.BarSeries(chart, "volume", 0xFF3366FF);
 
-ch.Push(chart, close, 0.0, 101.4);
-ch.Push(chart, close, 1.0, 102.8);
-ch.Push(chart, volume, 0.0, 1200.0);
+Charts.Push(chart, close, 0.0, 101.4);
+Charts.Push(chart, close, 1.0, 102.8);
+Charts.Push(chart, volume, 0.0, 1200.0);
 
-ch.SetZoom(chart, 0.6, 1.0);                            // last 40% of the window
-ch.Layout(chart);                                       // rebuild the shape stream
+Charts.SetZoom(chart, 0.6, 1.0);                            // last 40% of the window
+Charts.Layout(chart);                                       // rebuild the shape stream
 
 var i: int32 = 0;
-while (i < ch.ShapeCount(chart)) {
-    let s: ch.Shape = ch.ShapeAt(chart, i);             // copy-out, ownership-safe
+while (i < Charts.ShapeCount(chart)) {
+    const s: Charts.Shape = Charts.ShapeAt(chart, i);             // copy-out, ownership-safe
     // hand s to the engine: s.Kind == SHAPE_RECT | SHAPE_POLYLINE | SHAPE_TEXT
     i += 1;
 }
@@ -62,14 +62,14 @@ while (i < ch.ShapeCount(chart)) {
 Candlesticks:
 
 ```wang
-let k = ch.CandleSeries(chart, "AAPL", 0);
-ch.PushCandle(chart, k, open, high, low, close);        //涨 CANDLE_UP / 跌 CANDLE_DOWN
+const k = Charts.CandleSeries(chart, "AAPL", 0);
+Charts.PushCandle(chart, k, open, high, low, close);        //涨 CANDLE_UP / 跌 CANDLE_DOWN
 ```
 
 Tooltip (crosshair snapping):
 
 ```wang
-let tip = ch.TipAt(chart, mouseX, mouseY, close);       // nearest band, not nearest point
+const tip = Charts.TipAt(chart, mouseX, mouseY, close);       // nearest band, not nearest point
 if (tip.Ok) { /* tip.Index / tip.X / tip.Y / tip.Value / tip.Label */ }
 ```
 
@@ -155,11 +155,11 @@ wang check src/Lib.wang
 XCharts-style eased entrance, driver-friendly (no timer inside the library):
 
 ```wang
-ch.SetAnimation(chart, 600);      // arm; progress starts at 0
-ch.Advance(chart, dtMs);         // call from your frame loop
-ch.Layout(chart);                // re-emit the shape stream
-if (ch.IsAnimating(chart)) { ... }
-ch.FinishAnimation(chart);       // jump to the end (e.g. data reload mid-anim)
+Charts.SetAnimation(chart, 600);      // arm; progress starts at 0
+Charts.Advance(chart, dtMs);         // call from your frame loop
+Charts.Layout(chart);                // re-emit the shape stream
+if (Charts.IsAnimating(chart)) { ... }
+Charts.FinishAnimation(chart);       // jump to the end (e.g. data reload mid-anim)
 ```
 
 `AnimationProgress()` returns the **eased** value (`EaseOutCubic`) in `[0,1]`;
@@ -171,10 +171,10 @@ expands from the centre. A chart with no `SetAnimation()` call is static and
 ## Item labels (pie sectors / radar axes)
 
 ```wang
-ch.SetSerieLabel(chart, pieSerie, 0, "AAPL");   // one item
-ch.SetSerieLabels(chart, radarSerie, axes);     // whole axis-name list
-ch.SerieLabelCount(chart, serie);
-ch.SerieLabelAt(chart, serie, index);
+Charts.SetSerieLabel(chart, pieSerie, 0, "AAPL");   // one item
+Charts.SetSerieLabels(chart, radarSerie, axes);     // whole axis-name list
+Charts.SerieLabelCount(chart, serie);
+Charts.SerieLabelAt(chart, serie, index);
 ```
 
 A pie with labels puts the sector names in the legend instead of the series
@@ -189,10 +189,10 @@ spoke is closest to the pointer (within 15% of the radius).
 ## Smooth lines, area fill, stacked bars
 
 ```wang
-ch.SetSmooth(chart, serie, 1.0);   // Catmull-Rom resampling, 0 = straight polyline
-ch.SetArea(chart, serie, true);    // translucent fill down to the zero/baseline
-ch.SetStack(chart, serieA, 0);     // same stack id = stacked; scale covers the sum
-ch.SetStack(chart, serieB, 0);
+Charts.SetSmooth(chart, serie, 1.0);   // Catmull-Rom resampling, 0 = straight polyline
+Charts.SetArea(chart, serie, true);    // translucent fill down to the zero/baseline
+Charts.SetStack(chart, serieA, 0);     // same stack id = stacked; scale covers the sum
+Charts.SetStack(chart, serieB, 0);
 ```
 
 Smoothing resamples each span into 2-8 sub-segments (enough for phone width, not
@@ -203,10 +203,10 @@ view, so a volume/MACD sub-pane can mix positives and negatives.
 ## Gauge
 
 ```wang
-ch.SetGauge(chart, 0.0, 100.0, 210.0, -30.0);  // min, max, start deg, end deg
-ch.SetGaugeWidth(chart, 18.0);
-let si = ch.GaugeSeries(chart, "RSI", 0xFF4C9AFF);
-ch.Push(chart, si, 0.0, 62.0);
+Charts.SetGauge(chart, 0.0, 100.0, 210.0, -30.0);  // min, max, start deg, end deg
+Charts.SetGaugeWidth(chart, 18.0);
+const si = Charts.GaugeSeries(chart, "RSI", 0xFF4C9AFF);
+Charts.Push(chart, si, 0.0, 62.0);
 ```
 
 Draws a horseshoe track (240 degrees by default), tick dots, a value arc that
@@ -216,10 +216,10 @@ clamped into `[min, max]`; geometry auto-fits the viewport.
 ## Title, axis names, tooltip box
 
 ```wang
-ch.SetTitle(chart, "AAPL · 1D", "hover to inspect");
-ch.SetAxisName(chart, "session", "USD");
-ch.Hover(chart, px, py);   // renders a tooltip box + crosshair at that column
-ch.ClearHover(chart);
+Charts.SetTitle(chart, "AAPL · 1D", "hover to inspect");
+Charts.SetAxisName(chart, "session", "USD");
+Charts.Hover(chart, px, py);   // renders a tooltip box + crosshair at that column
+Charts.ClearHover(chart);
 ```
 
 The tooltip is a rendered shape box, not engine UI: `Hover()` stores the pointer,
@@ -236,9 +236,9 @@ interleaved triangle list plus merged draw calls — so charts stop being 80,000
 draw calls:
 
 ```wang
-import "BlackEngine-Charts/src/Batch.wang" as batch;
+import "BlackEngine-Charts/src/Batch.wang" as MeshBatch;
 
-let mesh = batch.Pack(chart);          // once per data change, not per frame
+const mesh = MeshBatch.Pack(chart);          // once per data change, not per frame
 // mesh.Verts: x, y, r, g, b, a  (float64, 6 per vertex, 0..1 colour)
 // mesh.Calls: { First, Count, Color }  — consecutive same-colour triangles
 // mesh.Labels: text runs for the engine's font atlas, never in the vertex buffer
@@ -340,3 +340,47 @@ Charts holds no simulation, so there is nothing here to roll back: the server (o
 the lockstep log of the game the chart is drawing) owns the data, and a chart
 peer only ever replays it. If you need the chart itself to be bit-identical,
 `MeshHash` is the assertion to use.
+
+## Wang / BlackEngine requirements and scoped DrawList geometry
+
+Requires official Wang 1.0.11 (`wang-toolchain.toml`) and declares BlackEngine
+`>=0.5.0` (`blackengine-module.toml`); future engine versions are not
+prequalified. The immutable v3 `wang.lock` pins `WangJson` commit
+`773cb30ac82968053c8108b3193bffce6f522b84` and the verified source-only
+DrawList package `Paint`, `drawlist-v0.2.0`, subdirectory `drawlist`, commit
+`04dbca45702e3a9f7bfe54e6d864028c843f3e98`. Do not implicitly update the lock.
+
+`src/PaintGeometry.wang` is a direct source module, like `Batch.wang`; the
+root package entry remains `Lib.wang`. `BuildGeometry(mesh,width,height,clearRGB,
+maxCommands)` consumes no ownership and converts the existing Mesh's contiguous
+uniform ARGB color runs, in order, into an owned WGDL/v1 packet. It validates
+all vertices, runs, viewport and conservative triangle budget before private
+paint allocation. Invalid input returns an empty packet, not partial output.
+The integer surface extent must equal the mesh extent; coordinates use
+`Math.Round`, no implicit scale or offset. At most 4096 input triangles per
+packet; clipped, degenerate and zero-alpha triangles may emit no command.
+`InputTriangles` and `Commands` are separate; `LabelCount` explicitly counts
+the unchanged, independent label stream for the caller's font/atlas pass.
+This is **geometry only**, not complete chart text or visible GPU rendering.
+
+Actual official Wang 1.0.11 Apple ARM64 (`CWANG=0`, Git-only PATH with Git
+transports disabled), compiler SHA256
+`da1e03b7ec26f5a51114ba8cb23aaad987791f16a361fcdc2c4cd2a0422f9f9b`.
+Sixteen ordinary filesystem project ownership checks: zero diagnostics.
+Core Charts30, Resources5, Net5, PaintGeometry3 each passed 43/43 in
+Source VM, WBC and native (129 executions; zero failures, skipped or
+unsupported). Independent exact 128-byte WGDL packet SHA256
+`0cb4087894683aa62fb373bde581d8baf5920a7d1af8f40b7de42311d84131a1`,
+exact 7×5 CPU RGBA partial-alpha pixels, malformed run/vertex,
+viewport/budget refusal and real small-chart label handoff passed. The
+immutable lock remained SHA256
+`049684660d3bb24723595b75617dd469674cac760d0bea99ec55680b8ba684dc`.
+Other suites and the 40k stress scenarios were source-checked only here;
+no new GPU, physical window, other-target, future-engine or performance
+qualification. Earlier benchmark tables are historical, not this gate.
+
+Exact WBC raw receipt SHA256 values:
+- `Charts.wbc.json`: `77ebf7624133b6d4b0303558799b64e9515228fd443130017761c767fce22462`
+- `Resources.wbc.json`: `71d63f9856e436099a83a0771c88f0c2608334101a381fccb6251c3fb7931d3a`
+- `Net.wbc.json`: `4422f19cbc7a28c18450495ac6e1572c5940dbef54474fea8419679ad67275a6`
+- `PaintGeometry.wbc.json`: `bd026934ade1e799c0489f05f4489ff4cc556ab3db8081f0e8ad7482be4b4059`

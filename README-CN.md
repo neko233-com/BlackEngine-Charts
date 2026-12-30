@@ -31,24 +31,24 @@ Wang 没有 `namespace` 关键字——一个模块就是一个扁平程序，�
 ## 快速开始
 
 ```wang
-import "BlackEngine-Charts/src/Lib.wang" as ch;
+import "BlackEngine-Charts/src/Lib.wang" as Charts;
 
-let chart = ch.NewChart(640.0, 320.0);
-ch.SetTheme(chart, ch.ThemeDark());
+const chart = Charts.NewChart(640.0, 320.0);
+Charts.SetTheme(chart, Charts.ThemeDark());
 
-let close = ch.LineSeries(chart, "close", 0);           // 0 = 用主题调色板
-let volume = ch.BarSeries(chart, "volume", 0xFF3366FF);
+const close = Charts.LineSeries(chart, "close", 0);           // 0 = 用主题调色板
+const volume = Charts.BarSeries(chart, "volume", 0xFF3366FF);
 
-ch.Push(chart, close, 0.0, 101.4);
-ch.Push(chart, close, 1.0, 102.8);
-ch.Push(chart, volume, 0.0, 1200.0);
+Charts.Push(chart, close, 0.0, 101.4);
+Charts.Push(chart, close, 1.0, 102.8);
+Charts.Push(chart, volume, 0.0, 1200.0);
 
-ch.SetZoom(chart, 0.6, 1.0);                            // 只看窗口后 40%
-ch.Layout(chart);                                       // 重建 Shape 流
+Charts.SetZoom(chart, 0.6, 1.0);                            // 只看窗口后 40%
+Charts.Layout(chart);                                       // 重建 Shape 流
 
 var i: int32 = 0;
-while (i < ch.ShapeCount(chart)) {
-    let s: ch.Shape = ch.ShapeAt(chart, i);             // 拷贝返回，不会借出
+while (i < Charts.ShapeCount(chart)) {
+    const s: Charts.Shape = Charts.ShapeAt(chart, i);             // 拷贝返回，不会借出
     // 交给引擎：s.Kind == SHAPE_RECT | SHAPE_POLYLINE | SHAPE_TEXT
     i += 1;
 }
@@ -57,14 +57,14 @@ while (i < ch.ShapeCount(chart)) {
 K 线：
 
 ```wang
-let k = ch.CandleSeries(chart, "AAPL", 0);
-ch.PushCandle(chart, k, open, high, low, close);        // 涨 CANDLE_UP，跌 CANDLE_DOWN
+const k = Charts.CandleSeries(chart, "AAPL", 0);
+Charts.PushCandle(chart, k, open, high, low, close);        // 涨 CANDLE_UP，跌 CANDLE_DOWN
 ```
 
 十字光标提示（按 band 吸附，不按最近点）：
 
 ```wang
-let tip = ch.TipAt(chart, mouseX, mouseY, close);
+const tip = Charts.TipAt(chart, mouseX, mouseY, close);
 if (tip.Ok) { /* tip.Index / tip.X / tip.Y / tip.Value / tip.Label */ }
 ```
 
@@ -140,10 +140,10 @@ wang check src/Lib.wang
 XCharts 式缓动入场，库内不起定时器，由宿主帧循环驱动：
 
 ```wang
-ch.SetAnimation(chart, 600);      // 装填，进度从 0 开始
-ch.Advance(chart, dtMs);         // 每帧调用
-ch.Layout(chart);                // 重新产出 Shape 流
-ch.FinishAnimation(chart);       // 直接跳到终帧（如中途换数据）
+Charts.SetAnimation(chart, 600);      // 装填，进度从 0 开始
+Charts.Advance(chart, dtMs);         // 每帧调用
+Charts.Layout(chart);                // 重新产出 Shape 流
+Charts.FinishAnimation(chart);       // 直接跳到终帧（如中途换数据）
 ```
 
 `AnimationProgress()` 返回**缓动后**的值（`EaseOutCubic`，`[0,1]`），`Progress`
@@ -153,8 +153,8 @@ ch.FinishAnimation(chart);       // 直接跳到终帧（如中途换数据）
 ## 条目标签（饼图扇区 / 雷达轴名）
 
 ```wang
-ch.SetSerieLabel(chart, pieSerie, 0, "AAPL");   // 单条
-ch.SetSerieLabels(chart, radarSerie, axes);     // 整组
+Charts.SetSerieLabel(chart, pieSerie, 0, "AAPL");   // 单条
+Charts.SetSerieLabels(chart, radarSerie, axes);     // 整组
 ```
 
 饼图有标签时，图例显示扇区名而不是系列名；雷达有标签时，名字画在外圈顶点上。
@@ -167,10 +167,10 @@ ch.SetSerieLabels(chart, radarSerie, axes);     // 整组
 ## 平滑线 / 面积填充 / 堆叠柱
 
 ```wang
-ch.SetSmooth(chart, serie, 1.0);   // Catmull-Rom 重采样，0 = 直线折线
-ch.SetArea(chart, serie, true);    // 半透明填充到零轴/基线
-ch.SetStack(chart, serieA, 0);     // 同一个 stack id 即堆叠，刻度按总和算
-ch.SetStack(chart, serieB, 0);
+Charts.SetSmooth(chart, serie, 1.0);   // Catmull-Rom 重采样，0 = 直线折线
+Charts.SetArea(chart, serie, true);    // 半透明填充到零轴/基线
+Charts.SetStack(chart, serieA, 0);     // 同一个 stack id 即堆叠，刻度按总和算
+Charts.SetStack(chart, serieB, 0);
 ```
 
 平滑每段重采样 2~8 个子段（够手机宽度用，不多画），并把三次曲线的溢出夹回刻度区间，
@@ -180,10 +180,10 @@ ch.SetStack(chart, serieB, 0);
 ## 仪表盘
 
 ```wang
-ch.SetGauge(chart, 0.0, 100.0, 210.0, -30.0);  // min, max, 起角, 止角
-ch.SetGaugeWidth(chart, 18.0);
-let si = ch.GaugeSeries(chart, "RSI", 0xFF4C9AFF);
-ch.Push(chart, si, 0.0, 62.0);
+Charts.SetGauge(chart, 0.0, 100.0, 210.0, -30.0);  // min, max, 起角, 止角
+Charts.SetGaugeWidth(chart, 18.0);
+const si = Charts.GaugeSeries(chart, "RSI", 0xFF4C9AFF);
+Charts.Push(chart, si, 0.0, 62.0);
 ```
 
 画马蹄形轨道（默认 240 度）、刻度点、随 `Progress` 扫动的数值弧，中心是大号数值 +
@@ -192,10 +192,10 @@ ch.Push(chart, si, 0.0, 62.0);
 ## 标题 / 轴名 / tooltip 框
 
 ```wang
-ch.SetTitle(chart, "AAPL · 1D", "悬停查看");
-ch.SetAxisName(chart, "交易日", "美元");
-ch.Hover(chart, px, py);   // 在该列画出 tooltip 框 + 十字线
-ch.ClearHover(chart);
+Charts.SetTitle(chart, "AAPL · 1D", "悬停查看");
+Charts.SetAxisName(chart, "交易日", "美元");
+Charts.Hover(chart, px, py);   // 在该列画出 tooltip 框 + 十字线
+Charts.ClearHover(chart);
 ```
 
 tooltip 是画进 Shape 流的框，不依赖引擎 UI：`Hover()` 记录指针位置，下一次
@@ -209,9 +209,9 @@ tooltip 是画进 Shape 流的框，不依赖引擎 UI：`Hover()` 记录指针�
 合并后的 draw call，避免 8 万次绘制调用：
 
 ```wang
-import "BlackEngine-Charts/src/Batch.wang" as batch;
+import "BlackEngine-Charts/src/Batch.wang" as MeshBatch;
 
-let mesh = batch.Pack(chart);          // 数据变了才重打包，不是每帧
+const mesh = MeshBatch.Pack(chart);          // 数据变了才重打包，不是每帧
 // mesh.Verts: x, y, r, g, b, a（float64，每顶点 6 个，颜色 0..1）
 // mesh.Calls: { First, Count, Color } —— 连续同色三角形合并成一次调用
 // mesh.Labels: 交给引擎字体图集的文本，永不进顶点缓冲
@@ -290,3 +290,11 @@ Layout 与输出 Shape 数线性相关，而现在 Shape 数由绘图区像素�
 - `Feed`：按 serie 追踪序号。`Push` / `PushCandle` 只有点真的被接受才推进 `Seq`；`PointsSince(ch, fromSeq)` 就是重连客户端要的追平数据，`Gap(fromSeq)` 告诉它落后多少。
 
 图表本身不含模拟，所以这里没有需要回滚的东西：数据归服务端（或图表所绘那局游戏的锁步日志）所有，图表端只负责重放。若要求图表本身逐位一致，就用 `MeshHash` 做断言。
+
+## Wang 1.0.11 / BlackEngine 兼容要求与 DrawList 几何输出
+
+`wang-toolchain.toml` 要求 Wang 1.0.11；`blackengine-module.toml` 声明 BlackEngine `>=0.5.0`。未来引擎版本不代表已经实测。`wang.lock` v3 固定 `WangJson` 提交 `773cb30ac82968053c8108b3193bffce6f522b84` 与 `Paint` 子目录 `drawlist` 标签 `drawlist-v0.2.0` 提交 `04dbca45702e3a9f7bfe54e6d864028c843f3e98`。不能隐式更新锁。
+
+`src/PaintGeometry.wang` 使用现有 `Batch.Mesh` 的连续 ARGB 色段和三角形顺序，生成纯 WGDL/v1 几何命令。先校验全部顶点、色段、范围、预算和视口，再生成独占数据包；拒绝返回空数据，不修改原网格。不隐式缩放；坐标用 `Math.Round` 转成整数，单包最多4096个输入三角形。透明/裁剪/退化命令可能是空操作。`LabelCount` 明确通知调用方仍需负责字体图集绘制，标签保持原网格的独立流。**这不是完整图表文字或可见 GPU 渲染。**
+
+实际官方 Wang 1.0.11 Apple ARM64，CWANG=0，Git-only PATH、网络传输关闭：16个普通项目图严格所有权检查零诊断；核心30、资源5、网络5、几何3各模式共43/43，Source VM/WBC/native 均通过（129次），零失败、跳过或不支持。独立128字节WGDL包 SHA256 `0cb4087894683aa62fb373bde581d8baf5920a7d1af8f40b7de42311d84131a1`、7×5 CPU RGBA、半透明色、无效网格前置拒绝、实际小图表与标签分离均已验证。其他测试和40k压力场景仅检查源码，未在此阶段执行；无物理GPU、其他平台或未来引擎版本结论。旧性能表是历史记录。

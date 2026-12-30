@@ -1,11 +1,11 @@
-import "../src/Lib.wang" as ch;
+import "../src/Lib.wang" as Charts;
 
-fn CountKind(c: ch.Chart, kind: int64) -> int32 {
+fn CountKind(c: Charts.Chart, kind: int64) -> int32 {
     var n: int32 = 0;
     var i: int32 = 0;
-    const total: int32 = ch.ShapeCount(c);
+    const total: int32 = Charts.ShapeCount(c);
     while (i < total) {
-        const s: ch.Shape = ch.ShapeAt(c, i);
+        const s: Charts.Shape = Charts.ShapeAt(c, i);
         if (s.Kind == kind) { n += 1; }
         i += 1;
     }
@@ -13,43 +13,43 @@ fn CountKind(c: ch.Chart, kind: int64) -> int32 {
 }
 
 // price 0..10 on the left axis, percent 1000..2000 on the right axis, one pane
-fn DualChart() -> ch.Chart {
-    const c = ch.NewChart(600.0, 320.0);
-    const price: int32 = ch.LineSeries(c, "price", 0xFF4C9AFF);
+fn DualChart() -> Charts.Chart {
+    const c = Charts.NewChart(600.0, 320.0);
+    const price: int32 = Charts.LineSeries(c, "price", 0xFF4C9AFF);
     var i: int32 = 0;
     while (i <= 10) {
-        ch.Push(c, price, i as float64, i as float64);
+        Charts.Push(c, price, i as float64, i as float64);
         i += 1;
     }
-    const pct: int32 = ch.LineSeries(c, "pct", 0xFFFFB020);
-    ch.SetSerieAxis(c, pct, 1);
+    const pct: int32 = Charts.LineSeries(c, "pct", 0xFFFFB020);
+    Charts.SetSerieAxis(c, pct, 1);
     var j: int32 = 0;
     while (j <= 10) {
-        ch.Push(c, pct, j as float64, 1000.0 + (j * 100) as float64);
+        Charts.Push(c, pct, j as float64, 1000.0 + (j * 100) as float64);
         j += 1;
     }
     return c;
 }
 
-fn CountTextRightOf(c: ch.Chart) -> int32 {
+fn CountTextRightOf(c: Charts.Chart) -> int32 {
     const right: float64 = c.Plot.X + c.Plot.W + 2.0;
     var n: int32 = 0;
     var i: int32 = 0;
-    const total: int32 = ch.ShapeCount(c);
+    const total: int32 = Charts.ShapeCount(c);
     while (i < total) {
-        const s: ch.Shape = ch.ShapeAt(c, i);
-        if (s.Kind == ch.SHAPE_TEXT && s.X >= right) { n += 1; }
+        const s: Charts.Shape = Charts.ShapeAt(c, i);
+        if (s.Kind == Charts.SHAPE_TEXT && s.X >= right) { n += 1; }
         i += 1;
     }
     return n;
 }
 
-fn HasText(c: ch.Chart, text: string) -> bool {
+fn HasText(c: Charts.Chart, text: string) -> bool {
     var i: int32 = 0;
-    const total: int32 = ch.ShapeCount(c);
+    const total: int32 = Charts.ShapeCount(c);
     while (i < total) {
-        const s: ch.Shape = ch.ShapeAt(c, i);
-        if (s.Kind == ch.SHAPE_TEXT && s.Text == text) { return true; }
+        const s: Charts.Shape = Charts.ShapeAt(c, i);
+        if (s.Kind == Charts.SHAPE_TEXT && s.Text == text) { return true; }
         i += 1;
     }
     return false;
@@ -58,8 +58,8 @@ fn HasText(c: ch.Chart, text: string) -> bool {
 @Test
 fn RightAxisScalesToItsOwnSeries() {
     const c = DualChart();
-    ch.Layout(c);
-    const p: ch.Pane = ch.PaneAt(c, 0);
+    Charts.Layout(c);
+    const p: Charts.Pane = Charts.PaneAt(c, 0);
     Assert(p.Max >= 10.0);
     Assert(p.Max < 100.0);
     Assert(p.RightMax >= 2000.0);
@@ -70,22 +70,22 @@ fn RightAxisScalesToItsOwnSeries() {
 @Test
 fn RightAxisLabelsSitOutsideThePlot() {
     const c = DualChart();
-    ch.Layout(c);
+    Charts.Layout(c);
     Assert(CountTextRightOf(c) >= 3);
-    Assert(HasText(c, ch.FormatNumber(ch.PaneAt(c, 0).RightMax, 0)));
-    Assert(ch.PaneAt(c, 0).RightMax > 10.0);
+    Assert(HasText(c, Charts.FormatNumber(Charts.PaneAt(c, 0).RightMax, 0)));
+    Assert(Charts.PaneAt(c, 0).RightMax > 10.0);
 }
 
 @Test
 fn LeftLabelsStayOnTheLeft() {
     const c = DualChart();
-    ch.Layout(c);
+    Charts.Layout(c);
     var left: int32 = 0;
     var i: int32 = 0;
-    const total: int32 = ch.ShapeCount(c);
+    const total: int32 = Charts.ShapeCount(c);
     while (i < total) {
-        const s: ch.Shape = ch.ShapeAt(c, i);
-        if (s.Kind == ch.SHAPE_TEXT && s.X < c.Plot.X) { left += 1; }
+        const s: Charts.Shape = Charts.ShapeAt(c, i);
+        if (s.Kind == Charts.SHAPE_TEXT && s.X < c.Plot.X) { left += 1; }
         i += 1;
     }
     Assert(left >= 3);
@@ -94,68 +94,68 @@ fn LeftLabelsStayOnTheLeft() {
 @Test
 fn BothSeriesAreDrawnInOnePane() {
     const c = DualChart();
-    ch.Layout(c);
-    AssertEq(CountKind(c, ch.SHAPE_POLYLINE), 2);
-    AssertEq(ch.PaneCount(c), 1);
+    Charts.Layout(c);
+    AssertEq(CountKind(c, Charts.SHAPE_POLYLINE), 2);
+    AssertEq(Charts.PaneCount(c), 1);
 }
 
 @Test
 fn AxisValueToYMapsEachAxis() {
     const c = DualChart();
-    ch.Layout(c);
-    const p: ch.Pane = ch.PaneAt(c, 0);
+    Charts.Layout(c);
+    const p: Charts.Pane = Charts.PaneAt(c, 0);
     const bottom: float64 = p.Plot.Y + p.Plot.H;
-    Assert(ch.AxisValueToY(c, 0, 0, p.Min) > ch.AxisValueToY(c, 0, 0, p.Max));
-    Assert(ch.AxisValueToY(c, 0, 1, p.RightMin) > ch.AxisValueToY(c, 0, 1, p.RightMax));
-    Assert(ch.AxisValueToY(c, 0, 0, p.Min) <= bottom + 1.0);
+    Assert(Charts.AxisValueToY(c, 0, 0, p.Min) > Charts.AxisValueToY(c, 0, 0, p.Max));
+    Assert(Charts.AxisValueToY(c, 0, 1, p.RightMin) > Charts.AxisValueToY(c, 0, 1, p.RightMax));
+    Assert(Charts.AxisValueToY(c, 0, 0, p.Min) <= bottom + 1.0);
 }
 
 @Test
 fn SingleAxisChartEmitsNoRightLabels() {
-    const c = ch.NewChart(600.0, 320.0);
-    const a: int32 = ch.LineSeries(c, "a", 0);
+    const c = Charts.NewChart(600.0, 320.0);
+    const a: int32 = Charts.LineSeries(c, "a", 0);
     var i: int32 = 0;
     while (i <= 10) {
-        ch.Push(c, a, i as float64, i as float64);
+        Charts.Push(c, a, i as float64, i as float64);
         i += 1;
     }
-    ch.Layout(c);
+    Charts.Layout(c);
     AssertEq(CountTextRightOf(c), 0);
 }
 
 @Test
 fn SerieAxisClampsAndIgnoresBadIndex() {
     const c = DualChart();
-    const extra: int32 = ch.LineSeries(c, "extra", 0);
-    ch.SetSerieAxis(c, extra, 7);
-    AssertEq(ch.SerieAxis(c, extra), 1);
-    ch.SetSerieAxis(c, extra, -2);
-    AssertEq(ch.SerieAxis(c, extra), 0);
-    ch.SetSerieAxis(c, 999, 1);
-    AssertEq(ch.SerieAxis(c, 999), -1);
-    AssertEq(ch.SerieCount(c), 3);
+    const extra: int32 = Charts.LineSeries(c, "extra", 0);
+    Charts.SetSerieAxis(c, extra, 7);
+    AssertEq(Charts.SerieAxis(c, extra), 1);
+    Charts.SetSerieAxis(c, extra, -2);
+    AssertEq(Charts.SerieAxis(c, extra), 0);
+    Charts.SetSerieAxis(c, 999, 1);
+    AssertEq(Charts.SerieAxis(c, 999), -1);
+    AssertEq(Charts.SerieCount(c), 3);
 }
 
 @Test
 fn RightAxisWorksInsideSubPane() {
-    const c = ch.NewChart(600.0, 400.0);
-    const price: int32 = ch.LineSeries(c, "price", 0);
+    const c = Charts.NewChart(600.0, 400.0);
+    const price: int32 = Charts.LineSeries(c, "price", 0);
     var i: int32 = 0;
     while (i <= 10) {
-        ch.Push(c, price, i as float64, i as float64);
+        Charts.Push(c, price, i as float64, i as float64);
         i += 1;
     }
-    const sub: int32 = ch.AddPane(c, 0.4);
-    const macd: int32 = ch.LineSeries(c, "macd", 0xFFFFB020);
-    ch.SetSeriePane(c, macd, sub);
-    ch.SetSerieAxis(c, macd, 1);
+    const sub: int32 = Charts.AddPane(c, 0.4);
+    const macd: int32 = Charts.LineSeries(c, "macd", 0xFFFFB020);
+    Charts.SetSeriePane(c, macd, sub);
+    Charts.SetSerieAxis(c, macd, 1);
     var j: int32 = 0;
     while (j <= 10) {
-        ch.Push(c, macd, j as float64, (j - 5) as float64 * 100.0);
+        Charts.Push(c, macd, j as float64, (j - 5) as float64 * 100.0);
         j += 1;
     }
-    ch.Layout(c);
-    const p: ch.Pane = ch.PaneAt(c, 1);
+    Charts.Layout(c);
+    const p: Charts.Pane = Charts.PaneAt(c, 1);
     Assert(p.RightMax > 0.0);
     Assert(p.RightMin < 0.0);
     Assert(CountTextRightOf(c) >= 3);
@@ -163,16 +163,16 @@ fn RightAxisWorksInsideSubPane() {
 
 @Test
 fn DualAxisDoesNotDisturbLeftBaselineForBars() {
-    const c = ch.NewChart(600.0, 320.0);
-    const bars: int32 = ch.BarSeries(c, "bars", 0xFF3366FF);
-    ch.Push(c, bars, 0.0, 8.0);
-    ch.Push(c, bars, 1.0, 12.0);
-    const band: int32 = ch.LineSeries(c, "band", 0xFFFFB020);
-    ch.SetSerieAxis(c, band, 1);
-    ch.Push(c, band, 0.0, 500.0);
-    ch.Push(c, band, 1.0, 900.0);
-    ch.Layout(c);
-    const p: ch.Pane = ch.PaneAt(c, 0);
+    const c = Charts.NewChart(600.0, 320.0);
+    const bars: int32 = Charts.BarSeries(c, "bars", 0xFF3366FF);
+    Charts.Push(c, bars, 0.0, 8.0);
+    Charts.Push(c, bars, 1.0, 12.0);
+    const band: int32 = Charts.LineSeries(c, "band", 0xFFFFB020);
+    Charts.SetSerieAxis(c, band, 1);
+    Charts.Push(c, band, 0.0, 500.0);
+    Charts.Push(c, band, 1.0, 900.0);
+    Charts.Layout(c);
+    const p: Charts.Pane = Charts.PaneAt(c, 0);
     AssertEq(p.Min, 0.0);
     Assert(p.Max >= 12.0);
     Assert(p.RightMax >= 900.0);

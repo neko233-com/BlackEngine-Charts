@@ -6,7 +6,7 @@
 //
 // Namespace mapping: Charts.Runtime.Export -> this file (ToSvg).
 
-import "Lib.wang" as ch;
+import "Lib.wang" as ChartSource;
 
 fn HexNibble(n: int32) -> string {
     if (n == 10) { return "a"; }
@@ -34,11 +34,11 @@ fn Rgb(color: int64) -> string {
 
 fn Alpha(color: int64) -> string {
     const a: int32 = ((color / 16777216) % 256) as int32;
-    return ch.FormatNumber((a as float64) / 255.0, 3);
+    return ChartSource.FormatNumber((a as float64) / 255.0, 3);
 }
 
 fn F(v: float64) -> string {
-    return ch.FormatNumber(v, 2);
+    return ChartSource.FormatNumber(v, 2);
 }
 
 fn Escape(text: string) -> string {
@@ -73,22 +73,22 @@ fn Points(pts: List<float64>) -> string {
     return out;
 }
 
-pub fn ToSvg(c: ch.Chart) -> string {
+pub fn ToSvg(c: ChartSource.Chart) -> string {
     const w: float64 = c.Vp.W;
     const h: float64 = c.Vp.H;
     var out: string = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + F(w) + "\" height=\"" + F(h) + "\" viewBox=\"0 0 " + F(w) + " " + F(h) + "\">";
     out = out + "\n<rect x=\"0\" y=\"0\" width=\"" + F(w) + "\" height=\"" + F(h) + "\" fill=\"" + Rgb(c.Style.Bg) + "\"/>";
     var i: int32 = 0;
-    const total: int32 = ch.ShapeCount(c);
+    const total: int32 = ChartSource.ShapeCount(c);
     while (i < total) {
-        const s: ch.Shape = ch.ShapeAt(c, i);
-        if (s.Kind == ch.SHAPE_RECT) {
+        const s: ChartSource.Shape = ChartSource.ShapeAt(c, i);
+        if (s.Kind == ChartSource.SHAPE_RECT) {
             out = out + "\n<rect x=\"" + F(s.X) + "\" y=\"" + F(s.Y) + "\" width=\"" + F(s.W) + "\" height=\"" + F(s.H) + "\" fill=\"" + Rgb(s.Color) + "\" fill-opacity=\"" + Alpha(s.Color) + "\"/>";
-        } else if (s.Kind == ch.SHAPE_POLYLINE) {
+        } else if (s.Kind == ChartSource.SHAPE_POLYLINE) {
             out = out + "\n<polyline points=\"" + Points(s.Pts) + "\" fill=\"none\" stroke=\"" + Rgb(s.Color) + "\" stroke-opacity=\"" + Alpha(s.Color) + "\" stroke-width=\"" + F(s.Width) + "\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/>";
-        } else if (s.Kind == ch.SHAPE_POLYGON) {
+        } else if (s.Kind == ChartSource.SHAPE_POLYGON) {
             out = out + "\n<polygon points=\"" + Points(s.Pts) + "\" fill=\"" + Rgb(s.Color) + "\" fill-opacity=\"" + Alpha(s.Color) + "\" stroke=\"" + Rgb(s.Color) + "\" stroke-width=\"" + F(1.0) + "\" stroke-linejoin=\"round\"/>";
-        } else if (s.Kind == ch.SHAPE_TEXT) {
+        } else if (s.Kind == ChartSource.SHAPE_TEXT) {
             out = out + "\n<text x=\"" + F(s.X) + "\" y=\"" + F(s.Y + s.FontSize) + "\" font-family=\"-apple-system,Segoe UI,Roboto,sans-serif\" font-size=\"" + F(s.FontSize) + "\" fill=\"" + Rgb(s.Color) + "\" text-anchor=\"" + Anchor(s.Align) + "\">" + Escape(s.Text) + "</text>";
         }
         i += 1;

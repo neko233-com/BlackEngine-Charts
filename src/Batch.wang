@@ -22,7 +22,7 @@
 // space after the usual Y flip needs no special handling because 2D chart
 // pipelines do not cull).
 
-import "Lib.wang" as ch;
+import "Lib.wang" as ChartCore;
 
 pub const VERTEX_STRIDE: int32 = 6;
 
@@ -114,7 +114,7 @@ pub class Mesh {
         self.CloseRun(color, before);
     }
 
-    fn PackRect(s: ch.Shape) {
+    fn PackRect(s: ChartCore.Shape) {
         if (s.W <= 0.0 || s.H <= 0.0) { return; }
         self.Quad(s.Color, s.X, s.Y, s.X, s.Y + s.H, s.X + s.W, s.Y + s.H, s.X + s.W, s.Y);
     }
@@ -122,7 +122,7 @@ pub class Mesh {
     // Thick polyline as one quad per segment. No miters: chart strokes are thin
     // and joined at near-straight angles, and the extra triangles would cost
     // more than the visual gain on a 40k-segment candle chart.
-    fn PackPolyline(s: ch.Shape) {
+    fn PackPolyline(s: ChartCore.Shape) {
         const hw: float64 = s.Width * 0.5;
         if (hw <= 0.0) { return; }
         var i: int32 = 0;
@@ -149,7 +149,7 @@ pub class Mesh {
 
     // Fan from the centroid: correct for pie wedges and star-shaped radar areas,
     // the two polygons the library emits.
-    fn PackPolygon(s: ch.Shape) {
+    fn PackPolygon(s: ChartCore.Shape) {
         const count: int32 = s.Pts.Len() / 2;
         if (count < 3) { return; }
         var cx: float64 = 0.0;
@@ -173,14 +173,14 @@ pub class Mesh {
         }
     }
 
-    pub fn PackShape(s: ch.Shape) {
-        if (s.Kind == ch.SHAPE_RECT) {
+    pub fn PackShape(s: ChartCore.Shape) {
+        if (s.Kind == ChartCore.SHAPE_RECT) {
             self.PackRect(s);
-        } else if (s.Kind == ch.SHAPE_POLYLINE) {
+        } else if (s.Kind == ChartCore.SHAPE_POLYLINE) {
             self.PackPolyline(s);
-        } else if (s.Kind == ch.SHAPE_POLYGON) {
+        } else if (s.Kind == ChartCore.SHAPE_POLYGON) {
             self.PackPolygon(s);
-        } else if (s.Kind == ch.SHAPE_TEXT) {
+        } else if (s.Kind == ChartCore.SHAPE_TEXT) {
             if (s.Text.Len() > 0) {
                 self.Labels.Push(new Label {
                     Text: s.Text, X: s.X, Y: s.Y, Size: s.FontSize,
@@ -191,15 +191,15 @@ pub class Mesh {
     }
 }
 
-pub fn Pack(c: ch.Chart) -> Mesh {
+pub fn Pack(c: ChartCore.Chart) -> Mesh {
     const m: Mesh = new Mesh {
         Verts: List.New(), Calls: List.New(), Labels: List.New(),
         W: c.Vp.W, H: c.Vp.H,
     };
     var i: int32 = 0;
-    const total: int32 = ch.ShapeCount(c);
+    const total: int32 = ChartCore.ShapeCount(c);
     while (i < total) {
-        m.PackShape(ch.ShapeAt(c, i));
+        m.PackShape(ChartCore.ShapeAt(c, i));
         i += 1;
     }
     return m;

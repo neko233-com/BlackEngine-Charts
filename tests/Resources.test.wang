@@ -1,10 +1,14 @@
 import "../src/Resources.wang" as Resources;
 import "../src/Lib.wang" as Charts;
+import WangJson;
 
 @Test
 fn ManifestValidates() {
     const v: Resources.Validation = Resources.ValidateManifest(Resources.ManifestJson());
     Assert(v.Ok);
+    const release = WangJson.Parse(Resources.ManifestJson());
+    Assert(release.Ok);
+    AssertEq(WangJson.AsString(WangJson.Get(release.Root,"version")),"0.10.1");
 }
 
 @Test

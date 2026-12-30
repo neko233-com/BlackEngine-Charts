@@ -1,6 +1,6 @@
 {
   "name": "blackengine-charts",
-  "version": "0.9.0",
+  "version": "0.10.1",
   "kind": "engine-library",
   "entry": "src/Lib.wang",
   "namespace": "Charts.Runtime",
@@ -14,6 +14,9 @@
     "gauge"
   ],
   "capabilities": [
+    "serie-snapshot",
+    "serie-mesh-hash",
+    "sequenced-data-feed",
     "nice-scale-axis",
     "categorical-x",
     "line-bar-candle-scatter-geometry",
